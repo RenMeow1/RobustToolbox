@@ -51,7 +51,10 @@ internal sealed partial class ServerNetConfigurationManager : NetConfigurationMa
 
         if (_replicatedCVars.TryGetValue(channel, out var clientCVars) && clientCVars.TryGetValue(name, out var value))
         {
-            return (T)value;
+            // Starlight-start
+            if (value is T typed)
+                return typed;
+            // Starlight-end
         }
 
         return (T)(cVar.DefaultValue!);
@@ -116,29 +119,27 @@ internal sealed partial class ServerNetConfigurationManager : NetConfigurationMa
 
         using var _ = Lock.ReadGuard();
 
+        // Starlight-start
+        var rejected = 0;
+        List<string>? rejectedNames = null;
+
         foreach (var (name, value) in networkedVars)
         {
-            if (!_configVars.TryGetValue(name, out var cVar))
+            switch (CheckClientNetVar(name, value))
             {
-                Sawmill.Warning($"{msgChannel} tried to replicate an unknown CVar '{name}.'");
-                continue;
-            }
-
-            if (!cVar.Registered)
-            {
-                Sawmill.Warning($"{msgChannel} tried to replicate an unregistered CVar '{name}.'");
-                continue;
-            }
-
-            if ((cVar.Flags & CVar.REPLICATED) != 0)
-            {
-                clientCVars[name] = value;
-                Sawmill.Debug($"name={name}, val={value}");
-            }
-            else
-            {
-                Sawmill.Warning($"{msgChannel} tried to replicate an un-replicated CVar '{name}.'");
+                case ClientNetVarCheck.Accept:
+                    clientCVars[name] = value;
+                    Sawmill.Debug($"name={name}, val={value}");
+                    break;
+                case ClientNetVarCheck.Reject:
+                    rejected += 1;
+                    AddRejectedNetVarName(ref rejectedNames, name);
+                    break;
             }
         }
+
+        if (rejected > 0)
+            LogRejectedNetVars(msgChannel, rejected, rejectedNames!);
+        // Starlight-end
     }
 }
