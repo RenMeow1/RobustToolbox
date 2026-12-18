@@ -133,6 +133,44 @@ public abstract partial class CVars
     /// </summary>
     public static readonly CVarDef<int> NetMaxFragmentReassemblyBytes =
         CVarDef.Create("net.max_fragment_reassembly_bytes", 512 * 1024 * 1024, CVar.ARCHIVE);
+
+    /// <summary>
+    /// Max amount of ACZ downloads (<c>POST /download</c>) streamed at the same time by the HTTP status server.
+    /// </summary>
+    public static readonly CVarDef<int> StatusMaxDownloadConnections =
+        CVarDef.Create("status.max_download_connections", 8, CVar.SERVERONLY);
+
+    /// <summary>
+    /// Max amount of ACZ downloads waiting for a free download slot.
+    /// Further downloads are rejected with 503 right away. Read when the status server starts.
+    /// </summary>
+    public static readonly CVarDef<int> StatusDownloadQueueSize =
+        CVarDef.Create("status.download_queue_size", 32, CVar.SERVERONLY);
+
+    /// <summary>
+    /// Seconds an ACZ download may wait for a free download slot before it is rejected with 503.
+    /// </summary>
+    public static readonly CVarDef<int> StatusDownloadQueueTimeout =
+        CVarDef.Create("status.download_queue_timeout", 60, CVar.SERVERONLY);
+
+    /// <summary>
+    /// Max amount of ACZ downloads (active and waiting) from one IP address. 0 disables the limit.
+    /// </summary>
+    public static readonly CVarDef<int> StatusMaxDownloadConnectionsPerIp =
+        CVarDef.Create("status.max_download_connections_per_ip", 0, CVar.SERVERONLY);
+
+    /// <summary>
+    /// Seconds a client has to send the whole request body to the HTTP status server, counted from the first read.
+    /// The request is aborted when it runs out. 0 disables the limit.
+    /// </summary>
+    public static readonly CVarDef<int> StatusRequestBodyTimeout =
+        CVarDef.Create("status.request_body_timeout", 30, CVar.SERVERONLY);
+
+    /// <summary>
+    /// Seconds a single write of the HTTP status server response may stall before the request is aborted.
+    /// </summary>
+    public static readonly CVarDef<int> StatusWriteStallTimeout =
+        CVarDef.Create("status.write_stall_timeout", 30, CVar.SERVERONLY);
 }
 
 /// <summary>

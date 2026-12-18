@@ -754,7 +754,7 @@ namespace Robust.Shared
         /// Note that this is for actively processing requests, not kept-alive/pooled connections.
         /// </summary>
         public static readonly CVarDef<int> StatusMaxConnections =
-            CVarDef.Create("status.max_connections", 5, CVar.SERVERONLY);
+            CVarDef.Create("status.max_connections", 32, CVar.SERVERONLY); // Starlight-edit
 
         /// <summary>
         /// UDP address that should be advertised and the launcher will use to connect to.
