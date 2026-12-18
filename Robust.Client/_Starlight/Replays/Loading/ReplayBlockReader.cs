@@ -4,6 +4,7 @@ using Robust.Shared;
 using Robust.Shared.Configuration;
 using Robust.Shared.Utility;
 
+// ReSharper disable once CheckNamespace
 namespace Robust.Client.Replays.Loading;
 
 internal static class ReplayBlockReader
