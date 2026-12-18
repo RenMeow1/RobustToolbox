@@ -38,6 +38,7 @@ internal sealed partial class ServerNetConfigurationManager : NetConfigurationMa
     private void PeerDisconnected(object? sender, NetDisconnectedArgs e)
     {
         _replicatedCVars.Remove(e.Channel);
+        DropPendingNetVarMessages(e.Channel); // Starlight-edit
     }
 
     /// <inheritdoc />
@@ -104,6 +105,7 @@ internal sealed partial class ServerNetConfigurationManager : NetConfigurationMa
         GameTick tick)
     {
         Sawmill.Debug($"{msgChannel} Handling replicated cvars...");
+        ReleasePendingNetVarMessage(msgChannel); // Starlight-edit
 
         // Client sent us a CVar update
         if (!_replicatedCVars.TryGetValue(msgChannel, out var clientCVars))
