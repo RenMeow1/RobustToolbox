@@ -85,6 +85,11 @@ namespace Robust.Shared.Serialization.Markdown.Mapping
                 var valueNode = new ValueDataNode(scalarNode);
                 Add(valueNode.Value, val.ToDataNode());
                 keyNodes.Add(valueNode.Value, valueNode);
+
+                // Starlight-start
+                if (valueNode.Tag != null)
+                    SetKeyTag(valueNode.Value, valueNode.Tag);
+                // Starlight-end
             }
 
             _keyNodes = keyNodes;
