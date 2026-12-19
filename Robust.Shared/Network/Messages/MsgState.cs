@@ -11,7 +11,7 @@ using Robust.Shared.Utility;
 
 namespace Robust.Shared.Network.Messages
 {
-    public sealed class MsgState : NetMessage
+    public sealed partial class MsgState : NetMessage // Starlight-edit
     {
         // If a state is larger than this, we will compress it
         // TODO PVS make this a cvar
@@ -141,7 +141,7 @@ namespace Robust.Shared.Network.Messages
         /// </remarks>
         public bool ShouldSendReliably()
         {
-            return ForceSendReliably;
+            return ForceSendReliably || MsgSize > UnreliableSizeThreshold; // Starlight-edit
         }
 
         public override NetDeliveryMethod DeliveryMethod => ShouldSendReliably()
