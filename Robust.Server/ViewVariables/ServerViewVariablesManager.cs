@@ -55,13 +55,7 @@ namespace Robust.Server.ViewVariables
             if (e.NewStatus != SessionStatus.Disconnected)
                 return;
 
-            if (!_users.TryGetValue(e.Session.UserId, out var vvSessions))
-                return;
-
-            foreach (var id in vvSessions)
-            {
-                _closeSession(id, false);
-            }
+            CloseAllSessions(e.Session.UserId, false); // Starlight-edit
         }
 
         private void _msgCloseSession(MsgViewVariablesCloseSession message)
@@ -84,6 +78,11 @@ namespace Robust.Server.ViewVariables
                 // TODO: logging?
                 return;
             }
+
+            // Starlight-start
+            if (!EnsureSessionAccess(message.MsgChannel))
+                return;
+            // Starlight-end
 
             try
             {
@@ -111,6 +110,11 @@ namespace Robust.Server.ViewVariables
                 return;
             }
 
+            // Starlight-start
+            if (!EnsureSessionAccess(message.MsgChannel))
+                return;
+            // Starlight-end
+
             var blob = session.DataRequest(message.RequestMeta);
 
             var dataMsg = new MsgViewVariablesRemoteData();
@@ -132,9 +136,19 @@ namespace Robust.Server.ViewVariables
             var player = _playerManager.GetSessionByChannel(message.MsgChannel);
             if (!_groupController.CanCommand(player, "vv"))
             {
+                CloseAllSessions(message.MsgChannel.UserId, true); // Starlight-edit
                 Deny(ViewVariablesResponseCode.NoAccess);
                 return;
             }
+
+            // Starlight-start
+            if (HasTooManySessions(message.MsgChannel.UserId))
+            {
+                Sawmill.Warning($"Player {player} has too many open VV sessions, denying a new one.");
+                Deny(ViewVariablesResponseCode.InvalidRequest);
+                return;
+            }
+            // Starlight-end
 
             object theObject;
             Action<object>? objectChangeDelegate = null;
@@ -272,6 +286,7 @@ namespace Robust.Server.ViewVariables
             }
 
             _sessions.Remove(sessionId);
+            RemoveUserSession(session.PlayerUser, sessionId); // Starlight-edit
             if (!sendMsg || !_playerManager.TryGetSessionById(session.PlayerUser, out var player) ||
                 player.Status == SessionStatus.Disconnected)
             {
