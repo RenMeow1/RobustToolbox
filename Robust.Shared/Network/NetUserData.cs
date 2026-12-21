@@ -8,7 +8,7 @@ namespace Robust.Shared.Network
     /// <summary>
     ///     Contains data about players returned from auth server.
     /// </summary>
-    public sealed record NetUserData
+    public sealed partial record NetUserData // Starlight-edit
     {
         [ViewVariables]
         public NetUserId UserId { get; }

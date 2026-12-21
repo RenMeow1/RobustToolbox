@@ -38,6 +38,7 @@ namespace Robust.Shared.Network
         private async void HandleHandshake(NetPeerData peer, NetConnection connection)
         {
             using var loginDeadline = new HandshakeDeadline(_config.GetCVar(CVars.NetHandshakeLoginTimeout)); // Starlight-edit
+            NetUserData? registeredUser = null; // Starlight-edit
             try
             {
                 _logger.Verbose($"{connection.RemoteEndPoint}: Starting handshake with peer ");
@@ -86,6 +87,7 @@ namespace Robust.Shared.Network
                 NetUserData userData;
                 LoginType type;
                 var padSuccessMessage = true;
+                string? guestBaseName = null; // Starlight-edit
 
                 if ((canAuth || discord || steam) && Auth != AuthMode.Disabled) // Starlight-edit
                 {
@@ -258,14 +260,10 @@ namespace Robust.Shared.Network
                     var origName = Auth == AuthMode.Disabled
                         ? reqUserName
                         : (isLocal ? $"localhost@{reqUserName}" : $"guest@{reqUserName}");
-                    var name = origName;
-                    var iterations = 1;
-
-                    while (_assignedUsernames.ContainsKey(name))
-                    {
-                        // This is shit but I don't care.
-                        name = $"{origName}_{++iterations}";
-                    }
+                    // Starlight-start
+                    guestBaseName = origName;
+                    var name = MakeUniqueName(origName, _assignedUsernames.ContainsKey);
+                    // Starlight-end
 
                     _logger.Verbose(
                         $"{connection.RemoteEndPoint}: Assigned name: {name}");
@@ -339,7 +337,15 @@ namespace Robust.Shared.Network
                         _logger.Verbose(
                             $"{connection.RemoteEndPoint}: Awaiting for clean disconnect of previous client");
 
-                        await AwaitDisconnectAsync(existing);
+                        // Starlight-start
+                        if (!await AwaitExistingDisconnect(existing, userData.UserId))
+                        {
+                            _logger.Warning("{0}: previous connection of user {1} did not close in time, refusing new connection",
+                                connection.RemoteEndPoint, userData.UserId);
+                            connection.Disconnect("Your previous connection is still closing, please try again.");
+                            return;
+                        }
+                        // Starlight-end
 
                         _logger.Verbose(
                             $"{connection.RemoteEndPoint}: Previous client disconnected");
@@ -358,6 +364,13 @@ namespace Robust.Shared.Network
 
                     return;
                 }
+
+                // Starlight-start
+                if (!TryRegisterUser(connection, ref userData, guestBaseName))
+                    return;
+
+                registeredUser = userData;
+                // Starlight-end
 
                 _logger.Verbose($"{connection.RemoteEndPoint}: Sending MsgLoginSuccess");
 
@@ -381,6 +394,7 @@ namespace Robust.Shared.Network
                     connection.RemoteEndPoint, userData.UserName, userData.UserId);
 
                 // Handshake complete!
+                registeredUser = null; // Starlight-edit
                 HandleInitialHandshakeComplete(peer, connection, userData, encryption, type);
             }
             catch (ClientDisconnectedException)
@@ -396,6 +410,10 @@ namespace Robust.Shared.Network
             // Starlight-end
             catch (Exception e)
             {
+                // Starlight-start
+                if (registeredUser != null)
+                    ReleaseUser(connection, registeredUser);
+                // Starlight-end
                 connection.Disconnect("Unknown server error occured during handshake.");
                 _logger.Error("Exception during handshake with peer {0}:\n{1}",
                     NetUtility.ToHexString(connection.RemoteUniqueIdentifier), e);

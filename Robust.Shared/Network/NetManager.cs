@@ -970,7 +970,7 @@ namespace Robust.Shared.Network
                         HandleDisconnect(peer, sender, reason);
                     }
 
-                    if (_awaitingDisconnect.TryGetValue(sender, out var tcs))
+                    if (_awaitingDisconnect.Remove(sender, out var tcs)) // Starlight-edit
                     {
                         tcs.TrySetResult(null);
                     }
@@ -987,15 +987,11 @@ namespace Robust.Shared.Network
         {
             _logger.Verbose($"{sender.RemoteEndPoint}: Initial handshake complete!");
 
-            var channel = new NetChannel(this, sender, userData, loginType);
-            _assignedUserIds.Add(userData.UserId, sender);
-            _assignedUsernames.Add(userData.UserName, sender);
-            _channels.Add(sender, channel);
-            peer.AddChannel(channel);
-            channel.Encryption = encryption;
-            SetupEncryptionChannel(channel);
-
-            _strings.SendFullTable(channel);
+            // Starlight-start
+            var channel = TryAddChannel(peer, sender, userData, encryption, loginType);
+            if (channel == null)
+                return;
+            // Starlight-end
 
             try
             {
@@ -1012,10 +1008,28 @@ namespace Robust.Shared.Network
                 // Client disconnected during handshake.
                 return;
             }
+            // Starlight-start
+            catch (Exception e)
+            {
+                _logger.Error("{0}: exception during setup handshake:\n{1}", channel.RemoteEndPoint, e);
+                channel.Disconnect(HandshakeErrorReason);
+                return;
+            }
+            // Starlight-end
 
             _logger.Info("{ConnectionEndpoint}: Connected", channel.RemoteEndPoint);
 
-            OnConnected(channel);
+            // Starlight-start
+            try
+            {
+                OnConnected(channel);
+            }
+            catch (Exception e)
+            {
+                _logger.Error("{0}: exception in Connected handler:\n{1}", channel.RemoteEndPoint, e);
+                channel.Disconnect(HandshakeErrorReason);
+            }
+            // Starlight-end
         }
 
         private void HandleDisconnect(NetPeerData peer, NetConnection connection, string reason)
@@ -1024,8 +1038,7 @@ namespace Robust.Shared.Network
 
             _logger.Info("{ConnectionEndpoint}: Disconnected ({DisconnectReason})", channel.RemoteEndPoint,
                 reason);
-            _assignedUsernames.Remove(channel.UserName);
-            _assignedUserIds.Remove(channel.UserId);
+            ReleaseUser(_assignedUserIds, _assignedUsernames, connection, channel.UserId, channel.UserName); // Starlight-edit
 
             _channels.Remove(connection);
             peer.RemoveChannel(channel);
