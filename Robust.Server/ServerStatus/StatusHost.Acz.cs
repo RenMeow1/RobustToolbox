@@ -128,6 +128,7 @@ namespace Robust.Server.ServerStatus
                 await context.RespondAsync(
                     "Must specify application/octet-stream Content-Type",
                     HttpStatusCode.BadRequest);
+                return true; // Starlight-edit
             }
 
             if (!string.IsNullOrEmpty(_cfg.GetCVar(CVars.BuildManifestUrl)))
@@ -207,6 +208,14 @@ namespace Robust.Server.ServerStatus
             // Do not allow out-of-bounds files or duplicate requests.
 
             var buf = pool.AsMemory(0, (int)buffer.Position);
+
+            // Starlight-start
+            if (buf.Length % 4 != 0)
+            {
+                await context.RespondAsync("Invalid request body length", HttpStatusCode.BadRequest);
+                return true;
+            }
+            // Starlight-end
 
             var manifestLength = aczInfo.ManifestEntries.Length;
             var bits = new BitArray(manifestLength);
