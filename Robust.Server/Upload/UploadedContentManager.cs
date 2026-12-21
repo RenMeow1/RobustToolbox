@@ -18,11 +18,12 @@ internal sealed partial class UploadedContentManager
     {
         _netManager.Connected += NetManagerOnConnected;
         _networkResourceManager.AckReceived += OnAckReceived;
+        InitializeInitialAck(); // Starlight-edit
     }
 
     private void OnAckReceived(INetChannel channel, int ack)
     {
-        if (ack != NetworkResourceManager.AckInitial)
+        if (!TryConsumeInitialAck(channel, ack)) // Starlight-edit
             return;
 
         ResourcesReady(channel);
@@ -33,8 +34,12 @@ internal sealed partial class UploadedContentManager
         // This just shells out to the other managers, ensuring they are ordered properly.
         // Resources must be done before prototypes.
         var sentAny = _networkResourceManager.SendToNewUser(e.Channel);
-        if (!sentAny)
+        // Starlight-start
+        if (sentAny)
+            MarkInitialAckPending(e.Channel);
+        else
             ResourcesReady(e.Channel);
+        // Starlight-end
     }
 
     private void ResourcesReady(INetChannel channel)
