@@ -54,8 +54,10 @@ namespace Robust.Server.ServerStatus
         {
             var apiContext = (IStatusHandlerContext)new ContextImpl(context, _cfg, _httpSawmill); // Starlight-edit
 
-            _httpSawmill.Info(
+            // Starlight-start
+            _httpSawmill.Debug(
                 $"{apiContext.RequestMethod} {apiContext.Url.PathAndQuery} from {apiContext.RemoteEndPoint}");
+            // Starlight-end
 
             try
             {
@@ -74,6 +76,10 @@ namespace Robust.Server.ServerStatus
             // Starlight-start
             catch (StatusRequestTimeoutException)
             {
+            }
+            catch (Exception e) when (IsClientDisconnect(e))
+            {
+                _httpSawmill.Debug($"Client {apiContext.RemoteEndPoint} disconnected during request: {e.Message}");
             }
             // Starlight-end
             catch (Exception e)

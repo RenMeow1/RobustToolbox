@@ -104,14 +104,14 @@ internal sealed class ServerTransferManager : BaseTransferManager, ITransferMana
 
         if (!_onlinePlayers.TryGetValue(new NetUserId(userId), out var player))
         {
-            Sawmill.Warning($"HTTP request failed: UserID '{userId}' not online");
+            Sawmill.Debug($"HTTP request failed: UserID '{userId}' not online"); // Starlight-edit
             await context.RespondErrorAsync(HttpStatusCode.BadRequest);
             return true;
         }
 
         if (player.Impl is not ServerTransferImplWebSocket serverWs)
         {
-            Sawmill.Warning($"HTTP request failed: UserID '{userId}' is not using websocket transfer");
+            Sawmill.Debug($"HTTP request failed: UserID '{userId}' is not using websocket transfer"); // Starlight-edit
             await context.RespondErrorAsync(HttpStatusCode.Unauthorized);
             return true;
         }

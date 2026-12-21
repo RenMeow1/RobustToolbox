@@ -75,7 +75,7 @@ internal sealed class ServerTransferImplWebSocket : TransferImplWebSocket
 
         if (Key == null)
         {
-            Sawmill.Warning($"HTTP request failed: UserID '{userId}' tried to connect twice");
+            Sawmill.Debug($"HTTP request failed: UserID '{userId}' tried to connect twice"); // Starlight-edit
             await context.RespondErrorAsync(HttpStatusCode.BadRequest);
             return;
         }
@@ -97,7 +97,7 @@ internal sealed class ServerTransferImplWebSocket : TransferImplWebSocket
 
         if (!CryptographicOperations.FixedTimeEquals(buf, Key))
         {
-            Sawmill.Warning("HTTP request failed: key is wrong");
+            Sawmill.Debug("HTTP request failed: key is wrong"); // Starlight-edit
             await context.RespondErrorAsync(HttpStatusCode.Unauthorized);
             return;
         }
