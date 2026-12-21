@@ -407,7 +407,7 @@ namespace Robust.Server.GameObjects
             switch (args.NewStatus)
             {
                 case SessionStatus.Connected:
-                    _sequencedMessageStates.Add(args.Session, default);
+                    _sequencedMessageStates.TryAdd(args.Session, default); // Starlight-edit
                     break;
 
                 case SessionStatus.Disconnected:

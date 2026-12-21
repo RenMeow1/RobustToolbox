@@ -95,8 +95,10 @@ namespace Robust.Server.GameObjects
             switch (args.NewStatus)
             {
                 case SessionStatus.Connected:
-                    _playerInputs.Add(args.Session, new PlayerCommandStates());
-                    _lastProcessedInputCmd.Add(args.Session, 0);
+                    // Starlight-start
+                    _playerInputs.TryAdd(args.Session, new PlayerCommandStates());
+                    _lastProcessedInputCmd.TryAdd(args.Session, 0);
+                    // Starlight-end
                     break;
 
                 case SessionStatus.Disconnected:

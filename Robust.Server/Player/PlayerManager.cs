@@ -120,6 +120,10 @@ internal sealed partial class PlayerManager : SharedPlayerManager, IPlayerManage
     {
         var channel = message.MsgChannel;
         var session = (CommonSession)GetSessionByChannel(channel);
+        // Starlight-start
+        if (session.InitialPlayerListReqDone)
+            return;
+        // Starlight-end
         session.InitialPlayerListReqDone = true;
 
         if (!session.InitialResourcesDone)
@@ -131,6 +135,10 @@ internal sealed partial class PlayerManager : SharedPlayerManager, IPlayerManage
     public void MarkPlayerResourcesSent(INetChannel channel)
     {
         var session = (CommonSession)GetSessionByChannel(channel);
+        // Starlight-start
+        if (session.InitialResourcesDone)
+            return;
+        // Starlight-end
         session.InitialResourcesDone = true;
 
         if (!session.InitialPlayerListReqDone)
@@ -141,6 +149,11 @@ internal sealed partial class PlayerManager : SharedPlayerManager, IPlayerManage
 
     private void SendPlayerList(INetChannel channel, CommonSession session)
     {
+        // Starlight-start
+        if (session.Status != SessionStatus.Connecting)
+            return;
+        // Starlight-end
+
         var players = Sessions;
         var netMsg = new MsgPlayerList();
 
