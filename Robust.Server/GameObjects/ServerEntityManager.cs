@@ -386,9 +386,7 @@ namespace Robust.Server.GameObjects
                     case EntityMessageType.SystemMessage:
                         var msg = message.SystemMessage;
                         CountIncomingNetEvent(msg); // Starlight-edit
-                        var sessionType = typeof(EntitySessionMessage<>).MakeGenericType(msg.GetType());
-                        var sessionMsg =
-                            Activator.CreateInstance(sessionType, new EntitySessionEventArgs(player), msg)!;
+                        var sessionMsg = CreateSessionMessage(new EntitySessionEventArgs(player), msg); // Starlight-edit
                         ReceivedSystemMessage?.Invoke(this, msg);
                         ReceivedSystemMessage?.Invoke(this, sessionMsg);
                         return;
