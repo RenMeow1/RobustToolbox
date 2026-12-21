@@ -54,6 +54,17 @@ END TEMPLATE-->
 *None yet*
 
 
+## 299.2.2
+
+### New features
+
+* Added the `toolshed.max_input_length` CVar (default 4096) to limit the length of Toolshed commands and autocomplete requests sent by players. The server console and session-less invocations are not limited.
+
+### Bugfixes
+
+* Fixed deeply nested Toolshed expressions overflowing the stack and crashing the server, and nested block commands like `map` taking exponential time to parse. The parser now limits nesting depth and total parse work.
+
+
 ## 299.2.1
 
 ### Bugfixes
