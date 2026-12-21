@@ -57,6 +57,45 @@ public abstract partial class CVars
         CVarDef.Create("physics.clipping_recovery_max_collision_queries", 128, CVar.ARCHIVE | CVar.REPLICATED | CVar.SERVER);
 
     /// <summary>
+    /// Console commands (MsgConCmd) a client may send per second on average. 0 disables the limit.
+    /// Content UI sends commands from buttons, so keep it generous.
+    /// </summary>
+    public static readonly CVarDef<float> ConsoleCommandRate =
+        CVarDef.Create("con.cmd_rate", 20f, CVar.SERVERONLY);
+
+    /// <summary>
+    /// Console commands a client may send in a burst before <see cref="ConsoleCommandRate"/> applies.
+    /// </summary>
+    public static readonly CVarDef<int> ConsoleCommandBurst =
+        CVarDef.Create("con.cmd_burst", 60, CVar.SERVERONLY);
+
+    /// <summary>
+    /// Console completion requests (MsgConCompletion) a client may send per second on average. 0 disables the limit.
+    /// The client sends one per keystroke while typing in the console.
+    /// </summary>
+    public static readonly CVarDef<float> ConsoleCompletionRate =
+        CVarDef.Create("con.completion_rate", 15f, CVar.SERVERONLY);
+
+    /// <summary>
+    /// Console completion requests a client may send in a burst before <see cref="ConsoleCompletionRate"/> applies.
+    /// </summary>
+    public static readonly CVarDef<int> ConsoleCompletionBurst =
+        CVarDef.Create("con.completion_burst", 40, CVar.SERVERONLY);
+
+    /// <summary>
+    /// Command list requests (MsgConCmdReg) a client may send per minute on average. 0 disables the limit.
+    /// The client normally sends it once per connection.
+    /// </summary>
+    public static readonly CVarDef<float> ConsoleRegistrationRatePerMinute =
+        CVarDef.Create("con.registration_rate", 2f, CVar.SERVERONLY);
+
+    /// <summary>
+    /// Command list requests a client may send in a burst before <see cref="ConsoleRegistrationRatePerMinute"/> applies.
+    /// </summary>
+    public static readonly CVarDef<int> ConsoleRegistrationBurst =
+        CVarDef.Create("con.registration_burst", 3, CVar.SERVERONLY);
+
+    /// <summary>
     /// Mode with which to handle ADDITIONAL authentication on the server.
     /// </summary>
     public static readonly CVarDef<int> AdditionalAuthMode =

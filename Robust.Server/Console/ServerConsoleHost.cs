@@ -94,9 +94,17 @@ namespace Robust.Server.Console
             NetManager.RegisterNetMessage<MsgConCmd>(ProcessCommand);
             NetManager.RegisterNetMessage<MsgConCmdAck>();
 
-            NetManager.RegisterNetMessage<MsgConCmdReg>(message => HandleRegistrationRequest(message.MsgChannel));
+            // Starlight-start
+            NetManager.RegisterNetMessage<MsgConCmdReg>(message =>
+            {
+                if (CheckConsoleRateLimit(message.MsgChannel, ConsoleLimitKind.Registration))
+                    HandleRegistrationRequest(message.MsgChannel);
+            });
+            // Starlight-end
             NetManager.RegisterNetMessage<MsgConCompletion>(HandleConCompletions);
             NetManager.RegisterNetMessage<MsgConCompletionResp>();
+
+            InitializeRateLimits(); // Starlight-edit
         }
 
         private void ExecuteInShell(IConsoleShell shell, string command)
@@ -150,7 +158,12 @@ namespace Robust.Server.Console
             {
                 LogManager.GetSawmill(SawmillName)
                     .Error($"{FormatPlayerString(shell.Player)}: ExecuteError - {command}:\n{e}");
-                shell.WriteError($"There was an error while executing the command: {e}");
+                // Starlight-start
+                if (shell.Player == null)
+                    shell.WriteError($"There was an error while executing the command: {e}");
+                else
+                    shell.WriteError($"There was an error while executing the command: {e.GetType().Name}. See the server log for details.");
+                // Starlight-end
             }
         }
 
@@ -206,6 +219,10 @@ namespace Robust.Server.Console
         {
             string? text = message.Text;
             var sender = message.MsgChannel;
+            // Starlight-start
+            if (!CheckConsoleRateLimit(sender, ConsoleLimitKind.Command))
+                return;
+            // Starlight-end
             var session = _players.GetSessionByChannel(sender);
 
             LogManager.GetSawmill(SawmillName).Info($"{FormatPlayerString(session)}:{text}");
@@ -233,6 +250,10 @@ namespace Robust.Server.Console
 
         private async void HandleConCompletions(MsgConCompletion message)
         {
+            // Starlight-start
+            if (!CheckConsoleRateLimit(message.MsgChannel, ConsoleLimitKind.Completion))
+                return;
+            // Starlight-end
             var session = _players.GetSessionByChannel(message.MsgChannel);
 
             var shell = new ConsoleShell(this, session, false);
