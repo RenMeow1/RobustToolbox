@@ -12,7 +12,7 @@ namespace Robust.Shared.Toolshed.Syntax;
 
 using Invocable = Func<CommandInvocationArguments, object?>;
 
-public sealed class ParsedCommand
+public sealed partial class ParsedCommand // Starlight-edit
 {
     public ToolshedCommand Command => Implementor.Owner;
     public Type ReturnType => Method.Info.ReturnType;
@@ -239,11 +239,9 @@ public sealed class ParsedCommand
         return true;
     }
 
-    private bool _passedInvokeTest;
-
     public object? Invoke(object? pipedIn, IInvocationContext ctx)
     {
-        if (!_passedInvokeTest && !ctx.CheckInvokable(new CommandSpec(Command, SubCommand), out var error))
+        if (!HasPassedInvokeTest(ctx) && !ctx.CheckInvokable(new CommandSpec(Command, SubCommand), out var error)) // Starlight-edit
         {
             // Could not invoke the command for whatever reason, i.e. permission errors.
             if (error is not null)
@@ -251,9 +249,9 @@ public sealed class ParsedCommand
             return null;
         }
 
-        // TODO: This optimization might be dangerous if blocks can be passed to other people through vars.
-        // Or not if it can only be done deliberately, but social engineering is a thing.
-        _passedInvokeTest = true;
+        // Starlight-start
+        MarkPassedInvokeTest(ctx);
+        // Starlight-end
 
         try
         {

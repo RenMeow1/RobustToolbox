@@ -27,8 +27,7 @@ public sealed partial class ToolshedManager
         if (ActivePermissionController is { } controller)
             return controller.CheckInvokable(command, session, out error);
 
-        error = null;
-        return true;
+        return CheckInvokableNoController(session, out error); // Starlight-edit
     }
 
     public ToolshedEnvironment DefaultEnvironment
