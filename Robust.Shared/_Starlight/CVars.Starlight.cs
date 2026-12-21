@@ -135,6 +135,22 @@ public abstract partial class CVars
         CVarDef.Create("net.max_fragment_reassembly_bytes", 512 * 1024 * 1024, CVar.ARCHIVE);
 
     /// <summary>
+    /// Seconds a connecting client has to send its login messages (MsgLoginStart and MsgEncryptionResponse),
+    /// counted from the moment the Lidgren connection is established. The client contacts the auth server
+    /// in between, so this should not be too short. 0 disables the timeout.
+    /// </summary>
+    public static readonly CVarDef<float> NetHandshakeLoginTimeout =
+        CVarDef.Create("net.handshake_login_timeout", 60f, CVar.SERVERONLY);
+
+    /// <summary>
+    /// Seconds a client has to finish the post-login handshake (string table and transfer channel setup)
+    /// after login succeeded. A client without a cached string table downloads it here, so keep it generous.
+    /// 0 disables the timeout.
+    /// </summary>
+    public static readonly CVarDef<float> NetHandshakeSetupTimeout =
+        CVarDef.Create("net.handshake_setup_timeout", 120f, CVar.SERVERONLY);
+
+    /// <summary>
     /// Max amount of ACZ downloads (<c>POST /download</c>) streamed at the same time by the HTTP status server.
     /// </summary>
     public static readonly CVarDef<int> StatusMaxDownloadConnections =

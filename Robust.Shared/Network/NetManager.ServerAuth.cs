@@ -37,12 +37,13 @@ namespace Robust.Shared.Network
 
         private async void HandleHandshake(NetPeerData peer, NetConnection connection)
         {
+            using var loginDeadline = new HandshakeDeadline(_config.GetCVar(CVars.NetHandshakeLoginTimeout)); // Starlight-edit
             try
             {
                 _logger.Verbose($"{connection.RemoteEndPoint}: Starting handshake with peer ");
 
                 _logger.Verbose($"{connection.RemoteEndPoint}: Awaiting MsgLoginStart");
-                var incPacket = await AwaitData(connection);
+                var incPacket = await AwaitData(connection, loginDeadline.Token); // Starlight-edit
 
                 var msgLogin = new MsgLoginStart();
                 msgLogin.ReadFromBuffer(incPacket, _serializer);
@@ -120,7 +121,7 @@ namespace Robust.Shared.Network
                     _logger.Verbose(
                         $"{connection.RemoteEndPoint}: Awaiting MsgEncryptionResponse");
 
-                    incPacket = await AwaitData(connection);
+                    incPacket = await AwaitData(connection, loginDeadline.Token); // Starlight-edit
 
                     var msgEncResponse = new MsgEncryptionResponse();
                     msgEncResponse.ReadFromBuffer(incPacket, _serializer);
@@ -386,6 +387,13 @@ namespace Robust.Shared.Network
             {
                 _logger.Info($"Peer {NetUtility.ToHexString(connection.RemoteUniqueIdentifier)} disconnected while handshake was in-progress.");
             }
+            // Starlight-start
+            catch (OperationCanceledException) when (loginDeadline.TimedOut)
+            {
+                _logger.Info("{ConnectionEndpoint}: Login handshake timed out, disconnecting", connection.RemoteEndPoint);
+                connection.Disconnect(HandshakeTimeoutReason);
+            }
+            // Starlight-end
             catch (Exception e)
             {
                 connection.Disconnect("Unknown server error occured during handshake.");

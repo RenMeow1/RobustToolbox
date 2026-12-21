@@ -999,9 +999,13 @@ namespace Robust.Shared.Network
 
             try
             {
-                await Task.WhenAll(
+                // Starlight-start
+                var handshake = Task.WhenAll(
                     _serializer.Handshake(channel),
                     _transfer.ServerHandshake(channel));
+                if (!await AwaitSetupHandshake(channel, handshake))
+                    return;
+                // Starlight-end
             }
             catch (TaskCanceledException)
             {
