@@ -66,12 +66,15 @@ namespace Robust.Shared.Network
                 _logger.Verbose(
                     $"{connection.RemoteEndPoint}: Connection is specialized local? {isLocal} ");
 
+                // Starlight-start
+                var allowDiscord = AdditionalAuth is (AdditionalAuthModes.DiscordEnabled or AdditionalAuthModes.Any);
+                var allowSteam = AdditionalAuth is (AdditionalAuthModes.SteamEnabled or AdditionalAuthModes.Any);
+                var willAuthenticate = canAuth || (discord && allowDiscord) || (steam && allowSteam);
+                // Starlight-end
+
                 if (Auth == AuthMode.Required && !isLocal)
                 {
                     // Starlight-start
-                    var allowDiscord = AdditionalAuth is AdditionalAuthModes.DiscordEnabled or AdditionalAuthModes.Any;
-                    var allowSteam = AdditionalAuth is AdditionalAuthModes.SteamEnabled or AdditionalAuthModes.Any;
-                    var willAuthenticate = canAuth || (discord && allowDiscord) || (steam && allowSteam);
                     if (!willAuthenticate)
                     {
                         _authLogger.Warning(
@@ -89,7 +92,7 @@ namespace Robust.Shared.Network
                 var padSuccessMessage = true;
                 string? guestBaseName = null; // Starlight-edit
 
-                if ((canAuth || discord || steam) && Auth != AuthMode.Disabled) // Starlight-edit
+                if (willAuthenticate && Auth != AuthMode.Disabled) // Starlight-edit
                 {
                     _logger.Verbose(
                         $"{connection.RemoteEndPoint}: Initiating authentication");
@@ -100,8 +103,8 @@ namespace Robust.Shared.Network
                     // Starlight-start
                     // the client only uses a Starlight token when we ask for it (and prefers steam over discord),
                     // so the hasJoined lookup below must follow the same decision, not the raw client flags
-                    var wantSteam = steam && AdditionalAuth is AdditionalAuthModes.SteamEnabled or AdditionalAuthModes.Any;
-                    var wantDiscord = !wantSteam && discord && AdditionalAuth is AdditionalAuthModes.DiscordEnabled or AdditionalAuthModes.Any;
+                    var wantSteam = steam && allowSteam;
+                    var wantDiscord = !wantSteam && discord && allowDiscord;
                     // Starlight-end
                     var msgEncReq = new MsgEncryptionRequest
                     {
@@ -191,7 +194,9 @@ namespace Robust.Shared.Network
                         if (!string.IsNullOrWhiteSpace(serverUrl))
                             url += $"&serverUrl={Uri.EscapeDataString(serverUrl)}";
                     }
-                    _logger.Info($"Selected auth url: {url}");
+                    _logger.Verbose(
+                        $"{connection.RemoteEndPoint}: Auth provider: {(wantDiscord ? "discord" : wantSteam ? "steam" : "wizden")}, " +
+                        $"user ID: {msgEncResponse.UserId}");
                     var joinedRespJson = await _http.Client.GetFromJsonAsync<HasJoinedResponse>(url);
                     // Starlight-end
 
