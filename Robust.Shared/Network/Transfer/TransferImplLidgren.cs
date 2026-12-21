@@ -1,6 +1,7 @@
 using System;
 using System.Buffers;
 using System.IO;
+using System.Net; // Starlight-edit
 using System.Threading;
 using System.Threading.Channels;
 using System.Threading.Tasks;
@@ -60,41 +61,53 @@ internal sealed class TransferImplLidgren(
 
         BaseTransferManager.ReceivedDataMetrics.Inc(data.Data.Count);
 
-        // Header message
-        if (!_parsedHeader.HasValue)
+        // Starlight-start: the pooled buffer is returned on every path except when the channel takes it,
+        // and a rejected transfer must not reach the net message handler as an Error with a stack trace
+        var returnBuffer = true;
+        try
         {
-            HandleHeaderReceived(data.Data, out var flags, out var transferId, out var channel);
-            ArrayPool<byte>.Shared.Return(data.Data.Array);
-
-            if ((flags & TransferFlags.HasData) == 0)
-                HandlePostData(flags, transferId, channel);
-            else
-                _parsedHeader = (flags, transferId, channel);
-
-            return;
-        }
-
-        // Data message
-
-        {
-            var (flags, transferId, channel) = _parsedHeader.Value;
-
-            _parsedHeader = null;
-
-            // Starlight-start
-            if (QueuedReceiveChunks() >= MaxQueuedReceiveChunks)
+            // Header message
+            if (!_parsedHeader.HasValue)
             {
-                ArrayPool<byte>.Shared.Return(data.Data.Array);
-                Sawmill.Warning($"Disconnecting client {Channel}: transfer receive buffer overflow");
-                Channel.Disconnect("Transfer receive buffer overflow");
+                HandleHeaderReceived(data.Data, out var flags, out var transferId, out var channel);
+
+                if ((flags & TransferFlags.HasData) == 0)
+                    HandlePostData(flags, transferId, channel);
+                else
+                    _parsedHeader = (flags, transferId, channel);
+
                 return;
             }
-            // Starlight-end
 
-            channel.WriteAsync(data.Data).AsTask().Wait();
+            // Data message
 
-            HandlePostData(flags, transferId, channel);
+            {
+                var (flags, transferId, channel) = _parsedHeader.Value;
+
+                _parsedHeader = null;
+
+                if (QueuedReceiveChunks() >= MaxQueuedReceiveChunks)
+                {
+                    Sawmill.Warning($"Disconnecting client {Channel}: transfer receive buffer overflow");
+                    Channel.Disconnect("Transfer receive buffer overflow");
+                    return;
+                }
+
+                channel.WriteAsync(data.Data).AsTask().Wait();
+                returnBuffer = false;
+
+                HandlePostData(flags, transferId, channel);
+            }
         }
+        catch (ProtocolViolationException)
+        {
+        }
+        finally
+        {
+            if (returnBuffer)
+                ArrayPool<byte>.Shared.Return(data.Data.Array);
+        }
+        // Starlight-end
     }
 
     private sealed class SendStream : ChunkedSendStream
