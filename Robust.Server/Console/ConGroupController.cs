@@ -36,7 +36,12 @@ namespace Robust.Server.Console
         public bool CheckInvokable(CommandSpec command, ICommonSession? user, out IConError? error)
         {
             error = null;
-            return Implementation?.CheckInvokable(command, user, out error) ?? false;
+            // Starlight-start
+            if (Implementation == null)
+                return user == null;
+
+            return Implementation.CheckInvokable(command, user, out error);
+            // Starlight-end
         }
     }
 }
