@@ -22,7 +22,11 @@ internal sealed partial class PvsSystem
     /// </summary>
     private void OnClientAck(ICommonSession session, GameTick ackedTick)
     {
-        DebugTools.Assert(ackedTick < _gameTiming.CurTick);
+        // Starlight-start
+        if (IsInvalidAck(session, ackedTick))
+            return;
+        // Starlight-end
+
         if (!PlayerData.TryGetValue(session, out var sessionData))
             return;
 
