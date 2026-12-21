@@ -5,6 +5,7 @@ using System.Net.Http.Headers;
 using System.Net.Mime;
 using System.Text;
 using System.Text.Json;
+using System.Threading; // Starlight-edit
 using System.Threading.Tasks;
 using JetBrains.Annotations;
 using Robust.Shared;
@@ -184,13 +185,17 @@ namespace Robust.Server.ServerStatus
                 return;
             }
 
+            if (!TryBeginHeartbeat()) // Starlight-edit
+                return; // Starlight-edit
+
             _lastPing = realTime;
 
             try
             {
                 // Passing null as content works so...
                 _sawmill.Debug("Sending ping to watchdog...");
-                using var resp = await _httpClient.PostAsync(new Uri(_baseUri, $"server_api/{_watchdogKey}/ping"), null!);
+                using var cts = new CancellationTokenSource(HeartbeatTimeout); // Starlight-edit
+                using var resp = await _httpClient.PostAsync(new Uri(_baseUri, $"server_api/{_watchdogKey}/ping"), null!, cts.Token); // Starlight-edit
                 resp.EnsureSuccessStatusCode();
                 _sawmill.Debug("Succeeded in sending ping to watchdog");
             }
@@ -198,6 +203,16 @@ namespace Robust.Server.ServerStatus
             {
                 _sawmill.Error("Failed to send ping to watchdog:\n{0}", e);
             }
+            // Starlight-start
+            catch (Exception e)
+            {
+                LogHeartbeatFailure(e);
+            }
+            finally
+            {
+                EndHeartbeat();
+            }
+            // Starlight-end
         }
 
         public void Initialize()
