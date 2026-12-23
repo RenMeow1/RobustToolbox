@@ -88,7 +88,7 @@ public sealed class ReplayFileReaderResources : IReplayFileReader
 /// <remarks>
 /// The zip archive is disposed when this instance is disposed.
 /// </remarks>
-public sealed class ReplayFileReaderZip : IReplayFileReader
+public sealed partial class ReplayFileReaderZip : IReplayFileReader // Starlight-edit
 {
     private readonly ZipArchive _archive;
     private readonly ResPath _prefix;

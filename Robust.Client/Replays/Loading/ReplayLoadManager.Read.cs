@@ -184,7 +184,7 @@ public sealed partial class ReplayLoadManager
             return null;
 
         // TODO replays compress init messages, then decompress them here.
-        using var fileStream = fileReader.Open(FileInit);
+        using var fileStream = ReplayFileLimits.Open(fileReader, FileInit, ReplayBlockReader.GetMaxBlockSize(_confMan)); // Starlight-edit
         _serializer.DeserializeDirect(fileStream, out ReplayMessage initData);
         return initData;
     }
@@ -204,7 +204,7 @@ public sealed partial class ReplayLoadManager
         if (!fileReader.Exists(path))
             return null;
 
-        using var file = fileReader.Open(path);
+        using var file = ReplayFileLimits.Open(fileReader, path, ReplayFileLimits.MaxMetadataSize); // Starlight-edit
         var parsed = DataNodeParser.ParseYamlStream(new StreamReader(file));
         return parsed.FirstOrDefault()?.Root as MappingDataNode;
     }
@@ -238,10 +238,10 @@ public sealed partial class ReplayLoadManager
             _sawmill.Warning($"RobustSerializer hash mismatch. Replay may fail to load!");
         }
 
-        using var stringFile = fileReader.Open(FileStrings);
+        using var stringFile = ReplayFileLimits.Open(fileReader, FileStrings, ReplayFileLimits.MaxStringsSize); // Starlight-edit
         _serializer.SetStringSerializerPackage(stringHash, stringFile.CopyToArray());
 
-        using var cvarsFile = fileReader.Open(FileCvars);
+        using var cvarsFile = ReplayFileLimits.Open(fileReader, FileCvars, ReplayFileLimits.MaxCvarsSize); // Starlight-edit
         // Note, this does not invoke the received-initial-cvars event. But at least currently, that doesn't matter
         var cvars = _confMan.LoadFromTomlStream(cvarsFile);
 

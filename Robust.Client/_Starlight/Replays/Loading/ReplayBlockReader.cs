@@ -15,10 +15,14 @@ internal static class ReplayBlockReader
         return (int) Math.Clamp(bytes, 0, Array.MaxLength);
     }
 
+    public static int GetMaxRawSize(int maxBlockSize)
+    {
+        return (int) Math.Min((long) maxBlockSize + maxBlockSize / 128 + 64 * 1024, Array.MaxLength);
+    }
+
     public static MemoryStream ReadRaw(Stream fileStream, ResPath name, int maxBlockSize)
     {
-        // zstd output for incompressible data is slightly larger than the input.
-        var limit = (int) Math.Min((long) maxBlockSize + maxBlockSize / 128 + 64 * 1024, Array.MaxLength);
+        var limit = GetMaxRawSize(maxBlockSize);
         var result = new MemoryStream();
         var buffer = new byte[81920];
         int read;
