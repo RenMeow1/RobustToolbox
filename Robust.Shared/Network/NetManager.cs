@@ -267,6 +267,7 @@ namespace Robust.Shared.Network
             SynchronizeNetTime();
 
             IsServer = isServer;
+            InitializeIncomingLimits(); // Starlight-edit
 
             _config.OnValueChanged(CVars.NetLidgrenLogWarning, LidgrenLogWarningChanged);
             _config.OnValueChanged(CVars.NetLidgrenLogError, LidgrenLogErrorChanged);
@@ -1173,6 +1174,11 @@ namespace Robust.Shared.Network
             }
 
             var type = entry.Type;
+
+            // Starlight-start
+            if (!CheckIncomingLimits(channel, type, msg.LengthBytes))
+                return true;
+            // Starlight-end
 
             var instance = (NetMessage) Activator.CreateInstance(type)!;
             instance.MsgChannel = channel;

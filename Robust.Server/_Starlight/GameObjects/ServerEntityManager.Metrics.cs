@@ -38,9 +38,9 @@ public sealed partial class ServerEntityManager
             GetNetEventMonitor(message.GetType()).Out.Inc(recipients);
     }
 
-    private void CountIncomingNetEvent(EntityEventArgs message)
+    private void CountIncomingNetEvent(Type type)
     {
         if (NetEventMetrics)
-            GetNetEventMonitor(message.GetType()).In.Inc();
+            GetNetEventMonitor(type).In.Inc();
     }
 }

@@ -164,7 +164,10 @@ namespace Robust.Server.GameObjects
             _playerManager.PlayerStatusChanged += OnPlayerStatusChanged;
 
             _configurationManager.OnValueChanged(CVars.NetLogLateMsg, b => _logLateMsgs = b, true);
-            InitializeNetEventMetrics(); // Starlight-edit
+            // Starlight-start
+            InitializeNetEventMetrics();
+            InitializeEventFilter();
+            // Starlight-end
         }
 
         /// <inheritdoc />
@@ -298,6 +301,13 @@ namespace Robust.Server.GameObjects
                         tick = sequenced.Tick;
                         systemMessage = ev;
                         break;
+                    // Starlight-start
+                    case SequencedPredictiveEvent { Event: null } refused:
+                        sequence = refused.Sequence;
+                        tick = refused.Tick;
+                        systemMessage = null!;
+                        break;
+                    // Starlight-end
                     default:
                         return;
                 }
@@ -385,7 +395,12 @@ namespace Robust.Server.GameObjects
                 {
                     case EntityMessageType.SystemMessage:
                         var msg = message.SystemMessage;
-                        CountIncomingNetEvent(msg); // Starlight-edit
+                        // Starlight-start
+                        if (msg == null)
+                            return;
+
+                        CountIncomingNetEvent(msg.GetType());
+                        // Starlight-end
                         var sessionMsg = CreateSessionMessage(new EntitySessionEventArgs(player), msg); // Starlight-edit
                         ReceivedSystemMessage?.Invoke(this, msg);
                         ReceivedSystemMessage?.Invoke(this, sessionMsg);
@@ -410,6 +425,7 @@ namespace Robust.Server.GameObjects
 
                 case SessionStatus.Disconnected:
                     _sequencedMessageStates.Remove(args.Session);
+                    _loggedRefusedEvents.Remove(args.Session.Channel); // Starlight-edit
                     break;
             }
         }

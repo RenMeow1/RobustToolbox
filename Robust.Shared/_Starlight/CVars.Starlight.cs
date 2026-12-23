@@ -203,6 +203,26 @@ public abstract partial class CVars
         CVarDef.Create("net.handshake_setup_timeout", 120f, CVar.SERVERONLY);
 
     /// <summary>
+    /// Largest message in bytes a client may send to the server, larger ones get it disconnected. 0 disables the limit.
+    /// Does not apply to uploads.
+    /// </summary>
+    public static readonly CVarDef<int> NetMaxClientMessageSize =
+        CVarDef.Create("net.max_client_message_size", 128 * 1024, CVar.SERVERONLY);
+
+    /// <summary>
+    /// Message bytes a client may send to the server per second on average, going over it gets it disconnected.
+    /// 0 disables the limit. Does not apply to uploads.
+    /// </summary>
+    public static readonly CVarDef<int> NetClientMessageRate =
+        CVarDef.Create("net.client_message_rate", 128 * 1024, CVar.SERVERONLY);
+
+    /// <summary>
+    /// Message bytes a client may send in a burst before <see cref="NetClientMessageRate"/> applies.
+    /// </summary>
+    public static readonly CVarDef<int> NetClientMessageBurst =
+        CVarDef.Create("net.client_message_burst", 512 * 1024, CVar.SERVERONLY);
+
+    /// <summary>
     /// Max amount of ACZ downloads (<c>POST /download</c>) streamed at the same time by the HTTP status server.
     /// </summary>
     public static readonly CVarDef<int> StatusMaxDownloadConnections =

@@ -57,6 +57,11 @@ namespace Robust.Shared.Network
             public ChannelWriter<EncryptChannelItem>? EncryptionChannel;
             public Task? EncryptionChannelTask;
 
+            // Starlight-start
+            public ByteBudget IncomingBudget;
+            public bool IncomingLimitExceeded;
+            // Starlight-end
+
             /// <summary>
             ///     Creates a new instance of a NetChannel.
             /// </summary>

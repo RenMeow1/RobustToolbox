@@ -615,6 +615,7 @@ namespace Robust.Shared.GameObjects
             _compEventHandlersById = [];
             _eventSubs = default!;
             _eventData = FrozenDictionary<Type, EventData>.Empty;
+            _networkEvents = null; // Starlight-edit
             foreach (var sub in _eventSubsUnfrozen)
             {
                 sub?.Clear();
