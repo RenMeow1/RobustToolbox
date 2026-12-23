@@ -54,6 +54,26 @@ END TEMPLATE-->
 *None yet*
 
 
+## 299.3.0
+
+### New features
+
+* `CompletionHelper` for directories now adds a trailing separator.
+* All of the map commands now have `CompletionHelpers`.
+
+### Bugfixes
+
+* Fix RichTextEntry causing exceptions in some instances.
+* PVS no longer resends every visible entity each tick to clients whose acks take more than 20 ticks to arrive.
+
+### Other
+
+* Contained entities no longer implicitly detach when leaving PVS range, only when containers re-enter and the contained entities are no longer present in the state. This is both a clientside optimization and an indirect bugfix.
+* Game states now only include entity deletions the player hasn't acked yet instead of every deletion since the highest ping player's last ack. Full states also no longer include deletions.
+* `DirtyFields` no longer allocates when dirtying up to 8 fields.
+* Update lidgren to 5c62ba0f57f5f4216b7287654dfb972a3fe7ea66
+
+
 ## 299.2.2
 
 ### New features
