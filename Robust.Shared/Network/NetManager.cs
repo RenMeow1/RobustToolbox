@@ -1128,8 +1128,18 @@ namespace Robust.Shared.Network
             }
 
             // Attempt to decrypt the message, only logging if we fail to decrypt and we actually have encryption.
-            if ((!channel.Encryption?.TryDecrypt(msg)) ?? false)
+            // Starlight-start
+            if (channel.Encryption != null && !channel.Encryption.TryDecrypt(msg, out var replayRejected))
             {
+                if (replayRejected)
+                {
+                    if (_logPacketIssues)
+                        _logger.Debug($"{msg.SenderConnection.RemoteEndPoint}: Dropped a replayed or reflected encrypted packet.");
+
+                    return true;
+                }
+                // Starlight-end
+
                 if (_logPacketIssues)
                     _logger.Debug($"{msg.SenderConnection.RemoteEndPoint}: Got a packet that fails to decrypt.");
 

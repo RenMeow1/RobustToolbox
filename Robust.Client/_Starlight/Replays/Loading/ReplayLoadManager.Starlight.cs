@@ -33,6 +33,7 @@ public sealed partial class ReplayLoadManager
         if (names.Count != totalData)
             throw new Exception("Could not read expected amount of data files from replay");
 
+        var maxBlockSize = ReplayBlockReader.GetMaxBlockSize(_confMan);
         var maxInFlight = Math.Clamp(Environment.ProcessorCount - 1, 1, 8);
         var pending = new Queue<Task<DecodedBlock>>(maxInFlight);
         var nextToStart = 0;
@@ -44,7 +45,7 @@ public sealed partial class ReplayLoadManager
                 while (pending.Count < maxInFlight && nextToStart < names.Count)
                 {
                     var name = names[nextToStart++];
-                    pending.Enqueue(Task.Run(() => DecodeBlock(fileReader, name)));
+                    pending.Enqueue(Task.Run(() => DecodeBlock(fileReader, name, maxBlockSize)));
                 }
 
                 var block = pending.Dequeue().GetAwaiter().GetResult();
@@ -82,25 +83,16 @@ public sealed partial class ReplayLoadManager
         }
     }
 
-    private DecodedBlock DecodeBlock(IReplayFileReader fileReader, ResPath name)
+    private DecodedBlock DecodeBlock(IReplayFileReader fileReader, ResPath name, int maxBlockSize)
     {
-        byte[] compressed;
+        MemoryStream compressed;
         lock (fileReader)
         {
             using var fileStream = fileReader.Open(name);
-            compressed = fileStream.CopyToArray();
+            compressed = ReplayBlockReader.ReadRaw(fileStream, name, maxBlockSize);
         }
 
-        var uncompressedSize = BitConverter.ToInt32(compressed);
-        var uncompressed = new MemoryStream(uncompressedSize);
-        using (var source = new MemoryStream(compressed, sizeof(int), compressed.Length - sizeof(int), writable: false))
-        using (var decompressStream = new ZStdDecompressStream(source))
-        {
-            decompressStream.CopyTo(uncompressed);
-        }
-
-        DebugTools.Assert(uncompressedSize == uncompressed.Length);
-        uncompressed.Position = 0;
+        var uncompressed = ReplayBlockReader.Read(compressed, name, maxBlockSize);
 
         var states = new List<GameState>();
         var messages = new List<ReplayMessage>();

@@ -140,7 +140,7 @@ public sealed partial class ReplayLoadManager
         HistoryStreamStats stats)
     {
         var i = 0;
-        var intBuf = new byte[4];
+        var maxBlockSize = ReplayBlockReader.GetMaxBlockSize(_confMan); // Starlight-edit
         var name = new ResPath($"{DataFilePrefix}{i++}.{Ext}");
         while (fileReader.Exists(name))
         {
@@ -148,16 +148,8 @@ public sealed partial class ReplayLoadManager
             var blockFile = name;
 
             using (var fileStream = fileReader.Open(name))
-            using (var decompressStream = new ZStdDecompressStream(fileStream, false))
+            using (var decompressedStream = ReplayBlockReader.Read(fileStream, name, maxBlockSize)) // Starlight-edit
             {
-                fileStream.ReadExactly(intBuf);
-                var uncompressedSize = BitConverter.ToInt32(intBuf);
-
-                var decompressedStream = new MemoryStream(uncompressedSize);
-                decompressStream.CopyTo(decompressedStream);
-                decompressedStream.Position = 0;
-                DebugTools.Assert(uncompressedSize == decompressedStream.Length);
-
                 while (decompressedStream.Position < decompressedStream.Length)
                 {
                     _serializer.DeserializeDirect(decompressedStream, out GameState state);

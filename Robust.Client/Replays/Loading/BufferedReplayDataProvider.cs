@@ -1,7 +1,9 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using Robust.Shared.Configuration;
 using Robust.Shared.GameStates;
+using Robust.Shared.IoC;
 using Robust.Shared.Log;
 using Robust.Shared.Replays;
 using Robust.Shared.Serialization;
@@ -147,15 +149,10 @@ public sealed class BufferedReplayDataProvider : IReplayDataProvider
     private LoadedBlock LoadBlock(in BlockMeta meta)
     {
         using var fileStream = _fileReader.Open(meta.FileName);
-        using var decompressStream = new ZStdDecompressStream(fileStream, false);
-
-        var intBuf = new byte[4];
-        fileStream.ReadExactly(intBuf);
-        var uncompressedSize = BitConverter.ToInt32(intBuf);
-
-        var ms = new MemoryStream(uncompressedSize);
-        decompressStream.CopyTo(ms);
-        ms.Position = 0;
+        // Starlight-start
+        var maxBlockSize = ReplayBlockReader.GetMaxBlockSize(IoCManager.Resolve<IConfigurationManager>());
+        using var ms = ReplayBlockReader.Read(fileStream, meta.FileName, maxBlockSize);
+        // Starlight-end
 
         var states = new GameState[meta.Count];
         var messages = new ReplayMessage[meta.Count];

@@ -509,13 +509,17 @@ internal sealed class ReplayCheckpointStore : IReplayCheckpointLoader, IDisposab
         _storage.ReadExactly(compressedBuf, 0, entry.Length);
 
         var uncompressedSize = BitConverter.ToInt32(compressedBuf);
+        if (uncompressedSize < 0)
+            throw new InvalidDataException($"Checkpoint storage is corrupted: invalid size {uncompressedSize}.");
+
         if (rawBuf == null || rawBuf.Length < uncompressedSize)
             rawBuf = GC.AllocateUninitializedArray<byte>(uncompressedSize);
 
         var written = ZStdStarlight.Decompress(
             rawBuf.AsSpan(0, uncompressedSize),
             compressedBuf.AsSpan(sizeof(int), entry.Length - sizeof(int)));
-        DebugTools.AssertEqual(written, uncompressedSize);
+        if (written != uncompressedSize)
+            throw new InvalidDataException($"Checkpoint storage is corrupted: expected {uncompressedSize} bytes, got {written}.");
 
         using var stream = new MemoryStream(rawBuf, 0, uncompressedSize, writable: false);
         _serializer.DeserializeDirect(stream, out GameState state);

@@ -9,6 +9,7 @@
     <PackageReference Include="YamlDotNet" />
     <PackageReference Include="Linguini.Bundle" />
     <PackageReference Include="Pidgin" />
+    <PackageReference Include="Robust.Natives.Zstd" /> <!-- Starlight-edit: native zstd for ZStdStarlightTest -->
     
     <PackageReference Include="JetBrains.Annotations"/>
     <PackageReference Include="Microsoft.NET.Test.Sdk"/>

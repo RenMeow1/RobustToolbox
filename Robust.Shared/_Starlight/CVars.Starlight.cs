@@ -152,6 +152,12 @@ public abstract partial class CVars
         CVarDef.Create("replay.load_time_slice_ms", 100, CVar.CLIENTONLY | CVar.ARCHIVE);
 
     /// <summary>
+    /// Maximum decompressed size (in megabytes) of one replay data block.
+    /// </summary>
+    public static readonly CVarDef<int> ReplayMaxBlockSize =
+        CVarDef.Create("replay.max_block_size_mb", 512, CVar.CLIENTONLY | CVar.ARCHIVE);
+
+    /// <summary>
     /// Fixes vertex colors passed through <c>DrawPrimitives</c> (circles, polygons, gradients) being converted from
     /// sRGB to linear twice, which made them come out much darker than the requested color.
     /// </summary>

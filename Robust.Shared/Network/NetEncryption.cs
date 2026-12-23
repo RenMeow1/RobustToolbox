@@ -7,7 +7,7 @@ using SpaceWizards.Sodium;
 
 namespace Robust.Shared.Network;
 
-internal sealed class NetEncryption
+internal sealed partial class NetEncryption // Starlight-edit
 {
     public const int EncryptionOverhead = sizeof(ulong) + CryptoAeadXChaCha20Poly1305Ietf.AddBytes;
 
@@ -26,6 +26,7 @@ internal sealed class NetEncryption
 
         _nonce = isServer ? 0ul : 1ul;
         _key = key;
+        _isServer = isServer; // Starlight-edit
     }
 
     public unsafe void Encrypt(NetOutgoingMessage message)

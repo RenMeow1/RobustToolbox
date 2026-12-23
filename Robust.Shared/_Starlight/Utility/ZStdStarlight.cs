@@ -1,4 +1,5 @@
 using System;
+using System.IO;
 using static SharpZstd.Interop.Zstd;
 
 // ReSharper disable once CheckNamespace
@@ -21,5 +22,26 @@ internal static class ZStdStarlight
             ZStdException.ThrowIfError(result);
             return (int) result;
         }
+    }
+
+    /// <summary>
+    /// Decompresses untrusted zstd data whose decompressed size is declared by the data itself.
+    /// </summary>
+    public static byte[] DecompressExact(Stream source, int declaredSize, int maxSize)
+    {
+        if (declaredSize < 0 || declaredSize > maxSize)
+            throw new InvalidDataException($"Declared decompressed size {declaredSize} is outside of the allowed range 0-{maxSize}.");
+
+        var result = GC.AllocateUninitializedArray<byte>(declaredSize);
+        using var decompress = new ZStdDecompressStream(source, false);
+
+        var read = decompress.ReadAtLeast(result, declaredSize, throwOnEndOfStream: false);
+        if (read != declaredSize)
+            throw new InvalidDataException($"Data decompressed to {read} bytes, expected {declaredSize}.");
+
+        if (decompress.ReadByte() != -1)
+            throw new InvalidDataException($"Data decompresses to more than the declared {declaredSize} bytes.");
+
+        return result;
     }
 }
