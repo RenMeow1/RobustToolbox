@@ -9,7 +9,7 @@ using NetSerializer;
 
 namespace Robust.Shared.Serialization;
 
-internal sealed class NetMathSerializer : IStaticTypeSerializer
+internal sealed partial class NetMathSerializer : IStaticTypeSerializer // Starlight-edit
 {
     public bool Handles(Type type)
     {
@@ -36,7 +36,7 @@ internal sealed class NetMathSerializer : IStaticTypeSerializer
     public MethodInfo GetStaticReader(Type type)
     {
         return typeof(NetMathSerializer)
-            .GetMethod(nameof(ReadFloatObject), BindingFlags.Static | BindingFlags.Public)!
+            .GetMethod(removeReadNan ? nameof(ReadSafeFloatObject) : nameof(ReadFloatObject), BindingFlags.Static | BindingFlags.Public)! // Starlight-edit
             .MakeGenericMethod(type);
     }
 

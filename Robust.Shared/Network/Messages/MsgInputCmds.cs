@@ -246,8 +246,10 @@ public sealed class MsgInputCmds : NetMessage
             var entity = (flags & CommandFlags.SameCoordinatesEntity) != 0
                 ? state.Coordinates.NetEntity
                 : new NetEntity(buffer.ReadVariableInt32());
-            var x = buffer.ReadFloat();
-            var y = buffer.ReadFloat();
+            // Starlight-start
+            var x = buffer.ReadFloat(serializer);
+            var y = buffer.ReadFloat(serializer);
+            // Starlight-end
             state.Coordinates = new NetCoordinates(entity, x, y);
         }
 
@@ -261,8 +263,10 @@ public sealed class MsgInputCmds : NetMessage
             }
             else
             {
-                x = buffer.ReadFloat();
-                y = buffer.ReadFloat();
+                // Starlight-start
+                x = buffer.ReadFloat(serializer);
+                y = buffer.ReadFloat(serializer);
+                // Starlight-end
             }
 
             var window = (flags & CommandFlags.SameWindow) != 0

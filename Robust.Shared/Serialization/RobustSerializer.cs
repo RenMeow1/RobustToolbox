@@ -115,7 +115,7 @@ namespace Robust.Shared.Serialization
                 CustomTypeSerializers = new[]
                 {
                     MappedStringSerializer.TypeSerializer,
-                    new NetMathSerializer(),
+                    new NetMathSerializer((_floatFlags & SerializerFloatFlags.RemoveReadNan) != 0), // Starlight-edit
                     new NetBitArraySerializer(),
                     new NetComponentDeltaStateSerializer(),
                     new NetFormattedStringSerializer(),

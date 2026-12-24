@@ -11,7 +11,7 @@ using Robust.Shared.Utility;
 
 namespace Robust.Shared.Network
 {
-    public static class NetMessageExt
+    public static partial class NetMessageExt // Starlight-edit
     {
         public static NetCoordinates ReadNetCoordinates(this NetIncomingMessage message)
         {
