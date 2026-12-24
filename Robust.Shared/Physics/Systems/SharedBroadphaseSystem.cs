@@ -636,6 +636,11 @@ namespace Robust.Shared.Physics.Systems
                 var broadphaseUid = XformQuery.GetComponent(proxy.Entity).Broadphase?.Uid;
                 var worldAABB = TransformSys.GetWorldMatrix(broadphaseUid!.Value).TransformBox(proxy.AABB);
 
+                // Starlight-start
+                if (!proxy.AABB.IsFinite() || !worldAABB.IsFinite())
+                    return;
+                // Starlight-end
+
                 var mapUid = XformQuery.GetComponent(proxy.Entity).MapUid ?? EntityUid.Invalid;
 
                 var broadphaseExpand = System.GetBroadphaseExpand(proxy.Body, FrameTime);

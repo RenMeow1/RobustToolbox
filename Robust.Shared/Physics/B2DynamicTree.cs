@@ -46,7 +46,7 @@ namespace Robust.Shared.Physics
     ///
     /// </summary>
     /// <typeparam name="T"></typeparam>
-    public sealed class B2DynamicTree<T> : DynamicTree
+    public sealed partial class B2DynamicTree<T> : DynamicTree // Starlight-edit
     {
         public const int B2_Bin_Count = 8;
 
@@ -852,7 +852,12 @@ namespace Robust.Shared.Physics
             node.Height = 0;
 
             bool shouldRotate = true;
-            InsertLeaf(proxyId, shouldRotate);
+            // Starlight-start
+            if (aabb.IsFinite())
+                InsertLeaf(proxyId, shouldRotate);
+            else
+                DetachLeaf(proxyId);
+            // Starlight-end
 
             ProxyCount += 1;
 
@@ -881,6 +886,14 @@ namespace Robust.Shared.Physics
 
             RemoveLeaf(proxy);
 
+            // Starlight-start
+            if (!aabb.IsFinite())
+            {
+                DetachLeaf(proxy);
+                return;
+            }
+            // Starlight-end
+
             _nodes[proxy].Aabb = aabb;
 
             bool shouldRotate = false;
@@ -889,6 +902,14 @@ namespace Robust.Shared.Physics
 
         public void EnlargeProxy(Proxy proxy, Box2 aabb)
         {
+            // Starlight-start
+            if (!aabb.IsFinite() || IsDetached(proxy))
+            {
+                MoveProxy(proxy, aabb);
+                return;
+            }
+            // Starlight-end
+
             var nodes = _nodes;
             ref var node = ref _nodes[proxy];
 
@@ -952,6 +973,12 @@ namespace Robust.Shared.Physics
             var nodes = _nodes;
 
             var parent = nodes[leaf].Parent;
+
+            // Starlight-start
+            if (parent == Proxy.Free) // Detached
+                return;
+            // Starlight-end
+
             var grandParent = nodes[parent].Parent;
             Proxy sibling;
             if (nodes[parent].Child1 == leaf)
@@ -1332,6 +1359,11 @@ namespace Robust.Shared.Physics
 
                 if (node.IsLeaf)
                 {
+                    // Starlight-start
+                    if (IsDetached(new Proxy(i)))
+                        continue;
+                    // Starlight-end
+
                     node.Parent = Proxy.Free;
                     newNodes[count] = new Proxy(i);
                     ++count;
@@ -1386,7 +1418,7 @@ namespace Robust.Shared.Physics
                 --count;
             }
 
-            _root = newNodes[0];
+            _root = count == 0 ? Proxy.Free : newNodes[0]; // Starlight-edit
 
             Validate();
         }
@@ -1902,7 +1934,7 @@ namespace Robust.Shared.Physics
         public int Rebuild(bool fullBuild)
         {
 	        var proxyCount = ProxyCount;
-	        if (proxyCount == 0)
+	        if (proxyCount == 0 || _root == Proxy.Free) // Starlight-edit
 	        {
 		        return 0;
 	        }
