@@ -106,57 +106,85 @@ internal sealed class ZStdException : Exception
     }
 }
 
-public sealed unsafe class ZStdCompressionContext : IDisposable
+public sealed unsafe partial class ZStdCompressionContext : IDisposable // Starlight-edit
 {
     public ZSTD_CCtx* Context { get; private set; }
-
-    private bool Disposed => Context == null;
 
     public ZStdCompressionContext()
     {
         Context = ZSTD_createCCtx();
+        // Starlight-start
+        if (Context == null)
+            throw new OutOfMemoryException("Failed to allocate zstd compression context.");
+        // Starlight-end
     }
 
     public void SetParameter(ZSTD_cParameter parameter, int value)
     {
-        CheckDisposed();
-
-        ZSTD_CCtx_setParameter(Context, parameter, value);
+        // Starlight-start
+        _guard.Enter(nameof(ZStdCompressionContext));
+        try
+        {
+            ZSTD_CCtx_setParameter(Context, parameter, value);
+        }
+        finally
+        {
+            ExitGuard();
+        }
+        // Starlight-end
     }
 
     public int Compress(Span<byte> destination, ReadOnlySpan<byte> source, int compressionLevel = ZSTD_CLEVEL_DEFAULT)
     {
-        CheckDisposed();
-
-        fixed (byte* dst = destination)
-        fixed (byte* src = source)
+        // Starlight-start
+        _guard.Enter(nameof(ZStdCompressionContext));
+        try
         {
-            var ret = ZSTD_compressCCtx(
-                Context,
-                dst, (nuint)destination.Length,
-                src, (nuint)source.Length,
-                compressionLevel);
+            ResetSession();
 
-            ZStdException.ThrowIfError(ret);
-            return (int)ret;
+            fixed (byte* dst = destination)
+            fixed (byte* src = source)
+            {
+                var ret = ZSTD_compressCCtx(
+                    Context,
+                    dst, (nuint)destination.Length,
+                    src, (nuint)source.Length,
+                    compressionLevel);
+
+                CheckResult(ret);
+                return (int)ret;
+            }
         }
+        finally
+        {
+            ExitGuard();
+        }
+        // Starlight-end
     }
 
     public int Compress2(Span<byte> destination, ReadOnlySpan<byte> source)
     {
-        CheckDisposed();
-
-        fixed (byte* dst = destination)
-        fixed (byte* src = source)
+        // Starlight-start
+        _guard.Enter(nameof(ZStdCompressionContext));
+        try
         {
-            var ret = ZSTD_compress2(
-                Context,
-                dst, (nuint)destination.Length,
-                src, (nuint)source.Length);
+            fixed (byte* dst = destination)
+            fixed (byte* src = source)
+            {
+                var ret = ZSTD_compress2(
+                    Context,
+                    dst, (nuint)destination.Length,
+                    src, (nuint)source.Length);
 
-            ZStdException.ThrowIfError(ret);
-            return (int)ret;
+                CheckResult(ret);
+                return (int)ret;
+            }
         }
+        finally
+        {
+            ExitGuard();
+        }
+        // Starlight-end
     }
 
     ~ZStdCompressionContext()
@@ -166,22 +194,19 @@ public sealed unsafe class ZStdCompressionContext : IDisposable
 
     public void Dispose()
     {
-        if (Disposed)
+        // Starlight-start
+        if (!_guard.TryDispose(out var release))
             return;
 
-        ZSTD_freeCCtx(Context);
-        Context = null;
-        GC.SuppressFinalize(this);
-    }
+        if (release)
+            FreeContext();
+        // Starlight-end
 
-    private void CheckDisposed()
-    {
-        if (Disposed)
-            throw new ObjectDisposedException(nameof(ZStdCompressionContext));
+        GC.SuppressFinalize(this);
     }
 }
 
-public sealed class ZStdDecompressStream : Stream
+public sealed partial class ZStdDecompressStream : Stream // Starlight-edit
 {
     private readonly Stream _baseStream;
     private readonly bool _ownStream;
@@ -189,31 +214,32 @@ public sealed class ZStdDecompressStream : Stream
     private readonly byte[] _buffer;
     private int _bufferPos;
     private int _bufferSize;
-    private bool _disposed;
+    private bool _disposed => _guard.IsDisposed; // Starlight-edit
 
     public unsafe ZStdDecompressStream(Stream baseStream, bool ownStream = true)
     {
         _baseStream = baseStream;
         _ownStream = ownStream;
         _ctx = ZSTD_createDCtx();
+        // Starlight-start
+        if (_ctx == null)
+            throw new OutOfMemoryException("Failed to allocate zstd decompression context.");
+        // Starlight-end
         _buffer = ArrayPool<byte>.Shared.Rent((int)ZSTD_DStreamInSize());
     }
 
-    protected override unsafe void Dispose(bool disposing)
+    protected override void Dispose(bool disposing) // Starlight-edit
     {
-        if (_disposed)
+        // Starlight-start
+        if (!_guard.TryDispose(out var release))
             return;
 
-        _disposed = true;
-        ZSTD_freeDCtx(_ctx);
+        if (release)
+            ReleaseResources();
 
-        if (disposing)
-        {
-            if (_ownStream)
-                _baseStream.Dispose();
-
-            ArrayPool<byte>.Shared.Return(_buffer);
-        }
+        if (disposing && _ownStream)
+            _baseStream.Dispose();
+        // Starlight-end
     }
 
     public override void Flush()
@@ -233,15 +259,13 @@ public sealed class ZStdDecompressStream : Stream
         return Read(buf) == 0 ? -1 : buf[0];
     }
 
-    public override unsafe int Read(Span<byte> buffer)
+    private unsafe int ReadCore(Span<byte> buffer) // Starlight-edit
     {
-        ThrowIfDisposed();
         do
         {
             if (_bufferSize == 0 || _bufferPos == _bufferSize)
             {
-                _bufferPos = 0;
-                _bufferSize = _baseStream.Read(_buffer);
+                AcceptInput(_baseStream.Read(_buffer)); // Starlight-edit
 
                 if (_bufferSize == 0)
                     return 0;
@@ -255,7 +279,7 @@ public sealed class ZStdDecompressStream : Stream
                 var ret = ZSTD_decompressStream(_ctx, &outputBuf, &inputBuf);
 
                 _bufferPos = (int)inputBuf.pos;
-                ZStdException.ThrowIfError(ret);
+                CheckResult(ret); // Starlight-edit
 
                 if (outputBuf.pos > 0)
                     return (int)outputBuf.pos;
@@ -267,23 +291,31 @@ public sealed class ZStdDecompressStream : Stream
         Memory<byte> buffer,
         CancellationToken cancellationToken = default)
     {
-        ThrowIfDisposed();
-        do
+        // Starlight-start
+        _guard.Enter(nameof(ZStdDecompressStream));
+        try
         {
-            if (_bufferSize == 0 || _bufferPos == _bufferSize)
+            do
             {
-                _bufferPos = 0;
-                _bufferSize = await _baseStream.ReadAsync(_buffer, cancellationToken);
+                if (_bufferSize == 0 || _bufferPos == _bufferSize)
+                {
+                    AcceptInput(await _baseStream.ReadAsync(_buffer, cancellationToken));
 
-                if (_bufferSize == 0)
-                    return 0;
-            }
+                    if (_bufferSize == 0)
+                        return 0;
+                }
 
-            var ret = DecompressChunk(this, buffer.Span);
-            if (ret > 0)
-                return (int)ret;
+                var ret = DecompressChunk(this, buffer.Span);
+                if (ret > 0)
+                    return (int)ret;
 
-        } while (true);
+            } while (true);
+        }
+        finally
+        {
+            ExitGuard();
+        }
+        // Starlight-end
 
         static unsafe nuint DecompressChunk(ZStdDecompressStream stream, Span<byte> buffer)
         {
@@ -302,7 +334,7 @@ public sealed class ZStdDecompressStream : Stream
                 var ret = ZSTD_decompressStream(stream._ctx, &outputBuf, &inputBuf);
 
                 stream._bufferPos = (int)inputBuf.pos;
-                ZStdException.ThrowIfError(ret);
+                stream.CheckResult(ret); // Starlight-edit
 
                 return outputBuf.pos;
             }
@@ -342,14 +374,14 @@ public sealed class ZStdDecompressStream : Stream
     }
 }
 
-public sealed class ZStdCompressStream : Stream
+public sealed partial class ZStdCompressStream : Stream // Starlight-edit
 {
     private readonly Stream _baseStream;
     private readonly bool _ownStream;
     public ZStdCompressionContext Context { get; }
     private readonly byte[] _buffer;
     private int _bufferPos;
-    private bool _disposed;
+    private bool _disposed => _guard.IsDisposed; // Starlight-edit
     private bool _hasSession;
 
     public ZStdCompressStream(Stream baseStream, bool ownStream = true)
@@ -360,12 +392,12 @@ public sealed class ZStdCompressStream : Stream
         _buffer = ArrayPool<byte>.Shared.Rent((int)ZSTD_CStreamOutSize());
     }
 
-    public override void Flush()
+    private void FlushCore() // Starlight-edit
     {
         FlushInternal(ZSTD_EndDirective.ZSTD_e_flush);
     }
 
-    public void FlushEnd()
+    private void FlushEndCore() // Starlight-edit
     {
         _hasSession = false;
         FlushInternal(ZSTD_EndDirective.ZSTD_e_end);
@@ -384,7 +416,7 @@ public sealed class ZStdCompressStream : Stream
 
             while (true)
             {
-                var err = ZSTD_compressStream2(Context.Context, &outBuf, &inBuf, directive);
+                var err = Context.CompressStream(&outBuf, &inBuf, directive); // Starlight-edit
                 ZStdException.ThrowIfError(err);
                 _bufferPos = (int)outBuf.pos;
 
@@ -420,10 +452,8 @@ public sealed class ZStdCompressStream : Stream
         Write(buffer.AsSpan(offset, count));
     }
 
-    public override unsafe void Write(ReadOnlySpan<byte> buffer)
+    private unsafe void WriteCore(ReadOnlySpan<byte> buffer) // Starlight-edit
     {
-        ThrowIfDisposed();
-
         _hasSession = true;
 
         fixed (byte* outPtr = _buffer)
@@ -441,7 +471,7 @@ public sealed class ZStdCompressStream : Stream
 
             while (true)
             {
-                var err = ZSTD_compressStream2(Context.Context, &outBuf, &inBuf, ZSTD_EndDirective.ZSTD_e_continue);
+                var err = Context.CompressStream(&outBuf, &inBuf, ZSTD_EndDirective.ZSTD_e_continue); // Starlight-edit
                 ZStdException.ThrowIfError(err);
                 _bufferPos = (int)outBuf.pos;
 
@@ -474,24 +504,25 @@ public sealed class ZStdCompressStream : Stream
         if (_disposed)
             return;
 
-        if (disposing)
+        // Starlight-start
+        if (!disposing)
+            return;
+
+        _guard.Enter(nameof(ZStdCompressStream));
+        try
         {
             if (_hasSession)
-                FlushEnd();
+                FlushEndCore();
 
-            if (_ownStream)
-                _baseStream.Dispose();
-
-            ArrayPool<byte>.Shared.Return(_buffer);
-            Context.Dispose();
+            _guard.TryDispose(out _);
+        }
+        finally
+        {
+            ExitGuard();
         }
 
-        _disposed = true;
-    }
-
-    private void ThrowIfDisposed()
-    {
-        if (_disposed)
-            throw new ObjectDisposedException(nameof(ZStdCompressStream));
+        if (_ownStream)
+            _baseStream.Dispose();
+        // Starlight-end
     }
 }

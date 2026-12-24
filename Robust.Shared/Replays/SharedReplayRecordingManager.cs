@@ -97,7 +97,13 @@ internal abstract partial class SharedReplayRecordingManager : IReplayRecordingM
     private void OnCompressionChanged(int value)
     {
         // Update compression level on running replay.
-        _recState?.CompressionContext.SetParameter(ZSTD_cParameter.ZSTD_c_compressionLevel, value);
+        // Starlight-start
+        if (_recState is { } state)
+        {
+            WriteQueueTask(state,
+                () => state.CompressionContext.SetParameter(ZSTD_cParameter.ZSTD_c_compressionLevel, value));
+        }
+        // Starlight-end
     }
 
     public void SetReplayEnabled(bool value)
