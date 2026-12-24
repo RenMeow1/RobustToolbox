@@ -19,17 +19,27 @@ internal abstract partial class ViewVariablesManager
     private uint _nextInvokeRequestId = 0;
     private uint _nextListRequestId = 0;
 
-    private readonly Dictionary<uint, TaskCompletionSource<string?>> _readRequests = new();
-    private readonly Dictionary<uint, TaskCompletionSource> _writeRequests = new();
-    private readonly Dictionary<uint, TaskCompletionSource<string?>> _invokeRequests = new();
-    private readonly Dictionary<uint, TaskCompletionSource<IEnumerable<string>>> _listRequests = new();
+    // Starlight-start
+    private readonly Dictionary<uint, PendingPathRequest<string?>> _readRequests = new();
+    private readonly Dictionary<uint, PendingPathRequest<bool>> _writeRequests = new();
+    private readonly Dictionary<uint, PendingPathRequest<string?>> _invokeRequests = new();
+    private readonly Dictionary<uint, PendingPathRequest<IEnumerable<string>>> _listRequests = new();
+    // Starlight-end
 
     private void InitializeRemote()
     {
-        _netMan.RegisterNetMessage<MsgViewVariablesReadPathReq>(ReadRemotePathRequest);
-        _netMan.RegisterNetMessage<MsgViewVariablesWritePathReq>(WriteRemotePathRequest);
-        _netMan.RegisterNetMessage<MsgViewVariablesInvokePathReq>(InvokeRemotePathRequest);
-        _netMan.RegisterNetMessage<MsgViewVariablesListPathReq>(ListRemotePathRequest);
+        // Starlight-start
+        _netMan.RegisterNetMessage<MsgViewVariablesReadPathReq>(req =>
+            HandlePathRequest(req, ReadRemotePathRequest, static r => new MsgViewVariablesReadPathRes(r)));
+        _netMan.RegisterNetMessage<MsgViewVariablesWritePathReq>(req =>
+            HandlePathRequest(req, WriteRemotePathRequest, static r => new MsgViewVariablesWritePathRes(r)));
+        _netMan.RegisterNetMessage<MsgViewVariablesInvokePathReq>(req =>
+            HandlePathRequest(req, InvokeRemotePathRequest, static r => new MsgViewVariablesInvokePathRes(r)));
+        _netMan.RegisterNetMessage<MsgViewVariablesListPathReq>(req =>
+            HandlePathRequest(req, ListRemotePathRequest, static r => new MsgViewVariablesListPathRes(r)));
+
+        _netMan.Disconnect += OnPathRequestTargetDisconnected;
+        // Starlight-end
 
         _netMan.RegisterNetMessage<MsgViewVariablesReadPathRes>(ReadRemotePathResponse);
         _netMan.RegisterNetMessage<MsgViewVariablesWritePathRes>(WriteRemotePathResponse);
@@ -49,11 +59,7 @@ internal abstract partial class ViewVariablesManager
             Session = session?.UserId ?? Guid.Empty,
         };
 
-        var tsc = new TaskCompletionSource<string?>();
-        _readRequests.Add(msg.RequestId, tsc);
-
-        SendMessage(msg, session?.Channel);
-        return tsc.Task;
+        return SendPathRequest(_readRequests, msg, session); // Starlight-edit
     }
 
     public Task WriteRemotePath(string path, string value, ICommonSession? session = null)
@@ -69,11 +75,7 @@ internal abstract partial class ViewVariablesManager
             Session = session?.UserId ?? Guid.Empty,
         };
 
-        var tsc = new TaskCompletionSource();
-        _writeRequests.Add(msg.RequestId, tsc);
-
-        SendMessage(msg, session?.Channel);
-        return tsc.Task;
+        return SendPathRequest(_writeRequests, msg, session); // Starlight-edit
     }
 
     public Task<string?> InvokeRemotePath(string path, string arguments, ICommonSession? session = null)
@@ -89,11 +91,7 @@ internal abstract partial class ViewVariablesManager
             Session = session?.UserId ?? Guid.Empty,
         };
 
-        var tsc = new TaskCompletionSource<string?>();
-        _invokeRequests.Add(msg.RequestId, tsc);
-
-        SendMessage(msg, session?.Channel);
-        return tsc.Task;
+        return SendPathRequest(_invokeRequests, msg, session); // Starlight-edit
     }
 
     public Task<IEnumerable<string>> ListRemotePath(string path, VVListPathOptions options, ICommonSession? session = null)
@@ -109,14 +107,10 @@ internal abstract partial class ViewVariablesManager
             Session = session?.UserId ?? Guid.Empty,
         };
 
-        var tsc = new TaskCompletionSource<IEnumerable<string>>();
-        _listRequests.Add(msg.RequestId, tsc);
-
-        SendMessage(msg, session?.Channel);
-        return tsc.Task;
+        return SendPathRequest(_listRequests, msg, session); // Starlight-edit
     }
 
-    private async void ReadRemotePathRequest(MsgViewVariablesReadPathReq req)
+    private async Task ReadRemotePathRequest(MsgViewVariablesReadPathReq req) // Starlight-edit
     {
         if (!CheckPermissions(req.MsgChannel, ViewVariablesReadCommand.Comm))
         {
@@ -154,7 +148,7 @@ internal abstract partial class ViewVariablesManager
         }, req.MsgChannel);
     }
 
-    private async void WriteRemotePathRequest(MsgViewVariablesWritePathReq req)
+    private async Task WriteRemotePathRequest(MsgViewVariablesWritePathReq req) // Starlight-edit
     {
         if (!CheckPermissions(req.MsgChannel, ViewVariablesWriteCommand.Comm))
         {
@@ -183,7 +177,7 @@ internal abstract partial class ViewVariablesManager
             return;
         }
 
-        var value = req.Value != null ? DeserializeValue(path.Type, req.Value) : null;
+        var value = req.Value != null ? DeserializeValueStrict(path.Type, req.Value) : null; // Starlight-edit
 
         try
         {
@@ -201,7 +195,7 @@ internal abstract partial class ViewVariablesManager
         SendMessage(new MsgViewVariablesWritePathRes(req), req.MsgChannel);
     }
 
-    private async void InvokeRemotePathRequest(MsgViewVariablesInvokePathReq req)
+    private async Task InvokeRemotePathRequest(MsgViewVariablesInvokePathReq req) // Starlight-edit
     {
         if (!CheckPermissions(req.MsgChannel, ViewVariablesInvokeCommand.Comm))
         {
@@ -234,7 +228,7 @@ internal abstract partial class ViewVariablesManager
         }
 
         var args = req.Value != null ? ParseArguments(req.Value) : Array.Empty<string>();
-        var desArgs = DeserializeArguments(path.InvokeParameterTypes, (int)path.InvokeOptionalParameters, args);
+        var desArgs = DeserializeArguments(path.InvokeParameterTypes, (int)path.InvokeOptionalParameters, args, strict: true); // Starlight-edit
         object? value;
 
         try
@@ -267,7 +261,7 @@ internal abstract partial class ViewVariablesManager
         }, req.MsgChannel);
     }
 
-    private async void ListRemotePathRequest(MsgViewVariablesListPathReq req)
+    private async Task ListRemotePathRequest(MsgViewVariablesListPathReq req) // Starlight-edit
     {
         if (!CheckPermissions(req.MsgChannel, "vv"))
         {
@@ -301,7 +295,7 @@ internal abstract partial class ViewVariablesManager
 
     private void ReadRemotePathResponse(MsgViewVariablesReadPathRes res)
     {
-        if (!_readRequests.Remove(res.RequestId, out var tsc))
+        if (!TryTakePathRequest(_readRequests, res, out var tsc)) // Starlight-edit
             return;
 
         if (res.ResponseCode != ViewVariablesResponseCode.Ok)
@@ -321,16 +315,16 @@ internal abstract partial class ViewVariablesManager
 
     private void WriteRemotePathResponse(MsgViewVariablesWritePathRes res)
     {
-        if (!_writeRequests.Remove(res.RequestId, out var tsc))
+        if (!TryTakePathRequest(_writeRequests, res, out var tsc)) // Starlight-edit
             return;
 
         // TODO: Use exceptions
-        tsc.SetResult();
+        tsc.TrySetResult(true); // Starlight-edit
     }
 
     private void InvokeRemotePathResponse(MsgViewVariablesInvokePathRes res)
     {
-        if (!_invokeRequests.Remove(res.RequestId, out var tsc))
+        if (!TryTakePathRequest(_invokeRequests, res, out var tsc)) // Starlight-edit
             return;
 
         if (res.ResponseCode != ViewVariablesResponseCode.Ok)
@@ -350,7 +344,7 @@ internal abstract partial class ViewVariablesManager
 
     private void ListRemotePathResponse(MsgViewVariablesListPathRes res)
     {
-        if (!_listRequests.Remove(res.RequestId, out var tsc))
+        if (!TryTakePathRequest(_listRequests, res, out var tsc)) // Starlight-edit
             return;
 
         if (res.ResponseCode != ViewVariablesResponseCode.Ok)

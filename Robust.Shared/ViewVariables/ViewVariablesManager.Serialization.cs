@@ -48,7 +48,7 @@ internal abstract partial class ViewVariablesManager
         return args.ToArray();
     }
 
-    private object?[]? DeserializeArguments(Type[] argumentTypes, int optionalArguments, string[] arguments)
+    private object?[]? DeserializeArguments(Type[] argumentTypes, int optionalArguments, string[] arguments, bool strict = false) // Starlight-edit
     {
         // Incorrect number of arguments!
         if (arguments.Length < argumentTypes.Length - optionalArguments || arguments.Length > argumentTypes.Length)
@@ -61,7 +61,7 @@ internal abstract partial class ViewVariablesManager
             var argument = arguments[i];
             var type = argumentTypes[i];
 
-            var value =  DeserializeValue(type, argument);
+            var value = strict ? DeserializeValueStrict(type, argument) : DeserializeValue(type, argument); // Starlight-edit
 
             parameters.Add(value);
         }
@@ -82,13 +82,7 @@ internal abstract partial class ViewVariablesManager
 
         try
         {
-            // Here we go serialization moment
-            using TextReader stream = new StringReader(value);
-            var yamlStream = new YamlStream();
-            yamlStream.Load(stream);
-            var document = yamlStream.Documents[0];
-            var rootNode = document.RootNode;
-            return _serMan.Read(type, rootNode.ToDataNode());
+            return ReadSerializedValue(type, value); // Starlight-edit
         }
         catch (Exception)
         {

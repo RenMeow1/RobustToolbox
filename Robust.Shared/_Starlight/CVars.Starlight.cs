@@ -259,6 +259,13 @@ public abstract partial class CVars
     /// </summary>
     public static readonly CVarDef<int> StatusWriteStallTimeout =
         CVarDef.Create("status.write_stall_timeout", 30, CVar.SERVERONLY);
+
+    /// <summary>
+    /// Seconds to wait for the response to a remote ViewVariables path request (vvread, vvwrite, vvinvoke and
+    /// path completion) before it fails. 0 disables the timeout.
+    /// </summary>
+    public static readonly CVarDef<float> ViewVariablesPathRequestTimeout =
+        CVarDef.Create("vv.path_request_timeout", 30f);
 }
 
 /// <summary>

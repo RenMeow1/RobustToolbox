@@ -22,7 +22,16 @@ public sealed class ViewVariablesReadCommand : ViewVariablesBaseCommand
         {
             if (!path.StartsWith("/c"))
             {
-                shell.WriteLine(await _vvm.ReadRemotePath(path) ?? "null");
+                // Starlight-start
+                try
+                {
+                    shell.WriteLine(await _vvm.ReadRemotePath(path) ?? "null");
+                }
+                catch (ViewVariablesRemoteException e)
+                {
+                    shell.WriteError(e.Message);
+                }
+                // Starlight-end
                 return;
             }
 

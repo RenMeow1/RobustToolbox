@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
@@ -26,7 +27,19 @@ public abstract partial class ViewVariablesBaseCommand : LocalizedCommands
                     _vvm.ListPath(path[2..], new())
                         .Select(p => new CompletionOption($"/c{p}", null, CompletionOptionFlags.PartialCompletion)));
 
-            return CompletionResult.FromOptions((await _vvm.ListRemotePath(path, new()))
+            // Starlight-start
+            IEnumerable<string> remotePaths;
+            try
+            {
+                remotePaths = await _vvm.ListRemotePath(path, new());
+            }
+            catch (ViewVariablesRemoteException)
+            {
+                remotePaths = [];
+            }
+
+            return CompletionResult.FromOptions(remotePaths
+            // Starlight-end
                 .Select(p => new CompletionOption(p, null, CompletionOptionFlags.PartialCompletion))
                 .Append(new CompletionOption("/c", "Client-side paths", CompletionOptionFlags.PartialCompletion)));
         }

@@ -23,7 +23,7 @@ public sealed class ViewVariablesInvokeCommand : ViewVariablesBaseCommand
         {
             if (!path.StartsWith("/c"))
             {
-                _vvm.InvokeRemotePath(path, arguments);
+                ReportRemoteFailure(shell, _vvm.InvokeRemotePath(path, arguments)); // Starlight-edit
                 return;
             }
 

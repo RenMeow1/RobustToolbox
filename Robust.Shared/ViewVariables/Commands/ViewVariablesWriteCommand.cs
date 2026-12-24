@@ -22,7 +22,7 @@ public sealed class ViewVariablesWriteCommand : ViewVariablesBaseCommand
         {
             if (!path.StartsWith("/c"))
             {
-                _vvm.WriteRemotePath(path, value);
+                ReportRemoteFailure(shell, _vvm.WriteRemotePath(path, value)); // Starlight-edit
                 return;
             }
 
