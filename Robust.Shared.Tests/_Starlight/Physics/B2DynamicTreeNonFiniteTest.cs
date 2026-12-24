@@ -3,6 +3,7 @@ using NUnit.Framework;
 using Robust.Shared.Maths;
 using Robust.Shared.Physics;
 
+// ReSharper disable once CheckNamespace
 namespace Robust.Shared.Tests.Physics;
 
 [TestFixture]
