@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 using NUnit.Framework;
+using Robust.Server.Console;
 using Robust.Shared.Log;
 using Robust.Shared.Network;
 using Robust.Shared.Player;
@@ -22,6 +23,21 @@ internal sealed class ToolshedPermissionTests : RobustIntegrationTest
         {
             error = null;
             return user == null;
+        }
+    }
+
+    private sealed class AllowAllImplementation : IConGroupControllerImplementation
+    {
+        public bool CanCommand(ICommonSession session, string cmdName) => true;
+        public bool CanAdminPlace(ICommonSession session) => true;
+        public bool CanScript(ICommonSession session) => true;
+        public bool CanAdminMenu(ICommonSession session) => true;
+        public bool CanAdminReloadPrototypes(ICommonSession session) => true;
+
+        public bool CheckInvokable(CommandSpec command, ICommonSession? user, out IConError? error)
+        {
+            error = null;
+            return true;
         }
     }
 
@@ -83,6 +99,30 @@ internal sealed class ToolshedPermissionTests : RobustIntegrationTest
             var ctx = new TestContext(toolshed, session);
             Assert.That(toolshed.InvokeCommand(ctx, "i 1", null, out var result), Is.False);
             Assert.That(result, Is.Null);
+        });
+    }
+
+    [Test]
+    public async Task DefaultConGroupController()
+    {
+        using var server = StartServer(Options);
+        await server.WaitIdleAsync();
+
+        var toolshed = server.ResolveDependency<ToolshedManager>();
+        var players = server.ResolveDependency<ISharedPlayerManager>();
+        var conGroup = server.ResolveDependency<IConGroupController>();
+
+        await server.WaitAssertion(() =>
+        {
+            Assert.That(toolshed.ActivePermissionController, Is.SameAs(conGroup));
+            var session = players.CreateAndAddSession(new NetUserId(Guid.NewGuid()), "toolshedtest");
+            var spec = new CommandSpec(toolshed.DefaultEnvironment.GetCommand("i"), null);
+
+            Assert.That(toolshed.CheckInvokable(spec, null, out _), Is.True);
+            Assert.That(toolshed.CheckInvokable(spec, session, out _), Is.False);
+
+            conGroup.Implementation = new AllowAllImplementation();
+            Assert.That(toolshed.CheckInvokable(spec, session, out _), Is.True);
         });
     }
 
