@@ -8,7 +8,7 @@ namespace Robust.Shared.Map.Enumerators;
 /// <summary>
 /// Iterates chunk indices but prefers ones closer towards the center first.
 /// </summary>
-public record struct NearestChunkEnumerator
+public partial record struct NearestChunkEnumerator // Starlight-edit
 {
     private readonly Vector2i _chunkLB;
     private readonly Vector2i _chunkRT;
@@ -19,15 +19,21 @@ public record struct NearestChunkEnumerator
 
     public NearestChunkEnumerator(Box2 localAABB, int chunkSize)
     {
-        _chunkLB = (localAABB.BottomLeft / chunkSize).Floored();
-        _chunkRT = (localAABB.TopRight / chunkSize).Floored();
+        // Starlight-start
+        if (!TryGetRange(localAABB, new Vector2i(chunkSize, chunkSize), out _chunkLB, out _chunkRT))
+            return;
+        // Starlight-end
+
         InitializeChunks(new Vector2i(chunkSize, chunkSize));
     }
 
     public NearestChunkEnumerator(Box2 localAABB, Vector2i chunkSize)
     {
-        _chunkLB = (localAABB.BottomLeft / chunkSize).Floored();
-        _chunkRT = (localAABB.TopRight / chunkSize).Floored();
+        // Starlight-start
+        if (!TryGetRange(localAABB, chunkSize, out _chunkLB, out _chunkRT))
+            return;
+        // Starlight-end
+
         InitializeChunks(chunkSize);
     }
 

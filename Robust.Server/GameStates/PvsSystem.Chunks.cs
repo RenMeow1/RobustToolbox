@@ -119,7 +119,10 @@ internal sealed partial class PvsSystem
             return;
 
         var mapChunkEnumerator = new ChunkIndicesEnumerator(viewPos, range, ChunkSize);
-        while (mapChunkEnumerator.MoveNext(out var chunkIndices))
+        // Starlight-start
+        var mapIsSparse = TryAddSparseChunks(map, mapChunkEnumerator, chunks);
+        while (!mapIsSparse && mapChunkEnumerator.MoveNext(out var chunkIndices))
+        // Starlight-end
         {
             var loc = new PvsChunkLocation(map, chunkIndices.Value);
             if (!_chunks.TryGetValue(loc, out var chunk))
@@ -145,6 +148,11 @@ internal sealed partial class PvsSystem
         {
             var localPos = Vector2.Transform(viewPos, _transform.GetInvWorldMatrix(grid));
             var gridChunkEnumerator = new ChunkIndicesEnumerator(localPos, range, ChunkSize);
+            // Starlight-start
+            if (TryAddSparseChunks(grid, gridChunkEnumerator, chunks))
+                continue;
+            // Starlight-end
+
             while (gridChunkEnumerator.MoveNext(out var gridChunkIndices))
             {
                 var loc = new PvsChunkLocation(grid, gridChunkIndices.Value);

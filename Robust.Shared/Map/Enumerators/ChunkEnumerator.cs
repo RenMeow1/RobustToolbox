@@ -7,7 +7,7 @@ using Robust.Shared.Maths;
 
 namespace Robust.Shared.Map.Enumerators;
 
-internal ref struct ChunkEnumerator
+internal ref partial struct ChunkEnumerator // Starlight-edit
 {
     private Dictionary<Vector2i, MapChunk> _chunks;
     private Vector2i _chunkLB;
@@ -16,21 +16,40 @@ internal ref struct ChunkEnumerator
     private int _xIndex;
     private int _yIndex;
 
+    // Starlight-start
+    private readonly Vector2i[]? _sparse;
+    private int _sparseIndex;
+    // Starlight-end
+
     internal ChunkEnumerator(Dictionary<Vector2i, MapChunk> chunks, Box2 localAABB, int chunkSize)
     {
         _chunks = chunks;
 
-        _chunkLB = new Vector2i((int)Math.Floor(localAABB.Left / chunkSize), (int)Math.Floor(localAABB.Bottom / chunkSize));
-        _chunkRT = new Vector2i((int)Math.Floor(localAABB.Right / chunkSize), (int)Math.Floor(localAABB.Top / chunkSize));
+        // Starlight-start
+        ChunkRange.TryFloor(localAABB.BottomLeft / chunkSize, localAABB.TopRight / chunkSize, out _chunkLB, out _chunkRT);
+        // Starlight-end
 
         _xIndex = _chunkLB.X;
         _yIndex = _chunkLB.Y;
+
+        // Starlight-start
+        if (ChunkRange.IsSparse(_chunkLB, _chunkRT, chunks.Count))
+        {
+            _sparse = ChunkRange.Collect(chunks.Keys, _chunkLB, _chunkRT);
+            _yIndex = int.MaxValue;
+        }
+        // Starlight-end
     }
 
     public bool MoveNext([NotNullWhen(true)] out MapChunk? chunk)
     {
         if (_yIndex > _chunkRT.Y)
         {
+            // Starlight-start
+            if (_sparse != null)
+                return MoveNextSparse(out chunk);
+            // Starlight-end
+
             _yIndex = _chunkLB.Y;
             _xIndex += 1;
         }

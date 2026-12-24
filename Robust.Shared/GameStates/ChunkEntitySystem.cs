@@ -482,12 +482,17 @@ public abstract partial class ChunkEntitySystem : EntitySystem
         }
     }
 
-    public struct ChunkEntityEnumerator
+    public partial struct ChunkEntityEnumerator // Starlight-edit
     {
         private readonly ChunkEntitySystem _system;
         private readonly EntityUid _root;
         private ChunkIndicesEnumerator _indices;
         private Entity<ChunkEntityComponent> _current;
+
+        // Starlight-start
+        private readonly Vector2i[]? _sparse;
+        private int _sparseIndex;
+        // Starlight-end
 
         internal ChunkEntityEnumerator(ChunkEntitySystem system, EntityUid root, ChunkIndicesEnumerator indices)
         {
@@ -495,6 +500,7 @@ public abstract partial class ChunkEntitySystem : EntitySystem
             _root = root;
             _indices = indices;
             _current = default;
+            _sparse = system.GetSparseChunks(root, indices); // Starlight-edit
         }
 
         public readonly ChunkEntityEnumerator GetEnumerator() => this;
@@ -503,6 +509,11 @@ public abstract partial class ChunkEntitySystem : EntitySystem
 
         public bool MoveNext()
         {
+            // Starlight-start
+            if (_sparse != null)
+                return MoveNextSparse();
+            // Starlight-end
+
             while (_indices.MoveNext(out var chunk))
             {
                 if (_system.TryGetChunk(_root, chunk.Value, out var entity))

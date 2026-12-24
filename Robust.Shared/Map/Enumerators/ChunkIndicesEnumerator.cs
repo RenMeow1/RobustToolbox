@@ -8,7 +8,7 @@ namespace Robust.Shared.Map.Enumerators;
 /// <summary>
 /// Generic iterator for chunk indices for the specified bounds with the specified chunk size.
 /// </summary>
-public struct ChunkIndicesEnumerator
+public partial struct ChunkIndicesEnumerator // Starlight-edit
 {
     private readonly Vector2i _chunkLB;
     private readonly Vector2i _chunkRT;
@@ -20,9 +20,8 @@ public struct ChunkIndicesEnumerator
     {
         var rangeVec = new Vector2(range, range);
 
-        _chunkLB = ((viewPos - rangeVec) / chunkSize).Floored();
-        // Also floor this as we get the whole chunk anyway.
-        _chunkRT = ((viewPos + rangeVec) / chunkSize).Floored();
+        // Also floor upper bound as we get whole chunk anyway.
+        ChunkRange.TryFloor((viewPos - rangeVec) / chunkSize, (viewPos + rangeVec) / chunkSize, out _chunkLB, out _chunkRT); // Starlight-edit
 
         _xIndex = _chunkLB.X;
         _yIndex = _chunkLB.Y;
@@ -30,8 +29,7 @@ public struct ChunkIndicesEnumerator
 
     public ChunkIndicesEnumerator(Box2 localAABB, int chunkSize)
     {
-        _chunkLB = (localAABB.BottomLeft / chunkSize).Floored();
-        _chunkRT = (localAABB.TopRight / chunkSize).Floored();
+        ChunkRange.TryFloor(localAABB.BottomLeft / chunkSize, localAABB.TopRight / chunkSize, out _chunkLB, out _chunkRT); // Starlight-edit
 
         _xIndex = _chunkLB.X;
         _yIndex = _chunkLB.Y;
