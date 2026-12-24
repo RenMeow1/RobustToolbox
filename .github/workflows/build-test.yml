@@ -12,9 +12,13 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.event.pull_request.number || github.ref }}
   cancel-in-progress: ${{ github.event_name != 'merge_group' }}
 
+permissions:
+  contents: read
+
 jobs:
   build:
     strategy:
+      fail-fast: false
       matrix:
         os: [ubuntu-latest, windows-latest, macos-latest]
 
@@ -22,12 +26,12 @@ jobs:
     timeout-minutes: 30
 
     steps:
-      - uses: actions/checkout@v4.2.2
+      - uses: actions/checkout@v7
         with:
           submodules: true
 
       - name: Setup .NET Core
-        uses: actions/setup-dotnet@v4.1.0
+        uses: actions/setup-dotnet@v6
         with:
           dotnet-version: 10.0.x
       - name: Install dependencies
@@ -39,7 +43,7 @@ jobs:
         run: dotnet test --no-build --settings .github/ci.runsettings --retry-failed-tests 2 --progress on
       - name: Archive NUnit3 test results.
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: nunit3-results-${{ matrix.os }}
           path: '**/test_results/**/*.xml'

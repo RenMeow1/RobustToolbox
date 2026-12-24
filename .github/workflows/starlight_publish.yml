@@ -15,16 +15,21 @@ on:
         type: boolean
         default: true
 
+permissions:
+  contents: read
+
 jobs:
   publish:
     runs-on: ubuntu-latest
+    env:
+      RIDS: ${{ inputs.rids || 'win-x64 linux-x64' }}
     steps:
-      - uses: actions/checkout@v4.2.2
+      - uses: actions/checkout@v7
         with:
           submodules: true
 
       - name: Setup .NET
-        uses: actions/setup-dotnet@v4.1.0
+        uses: actions/setup-dotnet@v6
         with:
           dotnet-version: 10.0.x
 
@@ -36,11 +41,11 @@ jobs:
           echo "Engine version: $version"
 
       - name: Package client engine
-        run: python3 Tools/package_client_build.py -p ${{ github.event.inputs.rids || 'win-x64 linux-x64' }}
+        run: python3 Tools/package_client_build.py -p $RIDS
 
       - name: Package WebView module
         if: ${{ github.event_name == 'push' || github.event.inputs.modules == 'true' }}
-        run: python3 Tools/package_webview.py -p ${{ github.event.inputs.rids || 'win-x64 linux-x64' }}
+        run: python3 Tools/package_webview.py -p $RIDS
 
       - name: Install lftp
         run: sudo apt-get update && sudo apt-get install -y lftp

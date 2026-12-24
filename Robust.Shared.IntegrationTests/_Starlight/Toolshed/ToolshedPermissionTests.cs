@@ -68,7 +68,9 @@ internal sealed class ToolshedPermissionTests : RobustIntegrationTest
 
         await server.WaitAssertion(() =>
         {
-            Assert.That(toolshed.ActivePermissionController, Is.Null);
+            Assert.That(toolshed.ActivePermissionController, Is.Not.Null);
+            toolshed.ActivePermissionController = null;
+
             var session = players.CreateAndAddSession(new NetUserId(Guid.NewGuid()), "toolshedtest");
             var spec = new CommandSpec(toolshed.DefaultEnvironment.GetCommand("i"), null);
 

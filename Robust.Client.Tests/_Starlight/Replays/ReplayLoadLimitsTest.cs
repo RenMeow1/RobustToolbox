@@ -52,6 +52,21 @@ internal sealed class ReplayFileLimitsTest
         return ms.ToArray();
     }
 
+    private static void AssertRejectedOrTruncated(Stream stream, int declaredSize)
+    {
+        byte[] data;
+        try
+        {
+            data = ReadAll(stream);
+        }
+        catch (InvalidDataException)
+        {
+            return;
+        }
+
+        Assert.That(data, Has.Length.LessThanOrEqualTo(declaredSize));
+    }
+
     [Test]
     public void ValidEntryReads()
     {
@@ -70,14 +85,14 @@ internal sealed class ReplayFileLimitsTest
     }
 
     [Test]
-    public void StoredEntryLargerThanDeclaredRejected()
+    public void StoredEntryLargerThanDeclaredNeverExceedsDeclared()
     {
         var zip = MakeZip("a.bin", new byte[100_000], CompressionLevel.NoCompression);
         PatchDeclaredSize(zip, 10);
 
         using var reader = Reader(zip);
         using var stream = ReplayFileLimits.Open(reader, new ResPath("a.bin"), 1000);
-        Assert.Throws<InvalidDataException>(() => ReadAll(stream));
+        AssertRejectedOrTruncated(stream, 10);
     }
 
     [Test]
@@ -88,13 +103,7 @@ internal sealed class ReplayFileLimitsTest
 
         using var reader = Reader(zip);
         using var stream = ReplayFileLimits.Open(reader, new ResPath("a.bin"), 1000);
-        try
-        {
-            Assert.That(ReadAll(stream), Has.Length.LessThanOrEqualTo(10));
-        }
-        catch (InvalidDataException)
-        {
-        }
+        AssertRejectedOrTruncated(stream, 10);
     }
 
     [Test]

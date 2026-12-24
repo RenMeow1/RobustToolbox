@@ -5,8 +5,12 @@ on:
     tags:
       - "v*"
 
+permissions:
+  contents: read
+
 jobs:
   build:
+    if: github.repository == 'space-wizards/RobustToolbox'
     runs-on: ubuntu-latest
     steps:
       - name: Parse version
@@ -14,14 +18,14 @@ jobs:
         shell: pwsh
         run: |
           $ver = [regex]::Match($env:GITHUB_REF, "refs/tags/v?(.+)").Groups[1].Value
-          echo ("::set-output name=version::{0}" -f $ver)
+          "version=$ver" >> $env:GITHUB_OUTPUT
 
-      - uses: actions/checkout@v4.2.2
+      - uses: actions/checkout@v7
         with:
           submodules: true
 
       - name: Setup .NET Core
-        uses: actions/setup-dotnet@v4.1.0
+        uses: actions/setup-dotnet@v6
         with:
           dotnet-version: 10.0.x
 
