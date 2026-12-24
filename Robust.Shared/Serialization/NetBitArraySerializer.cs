@@ -92,6 +92,11 @@ internal sealed class NetBitArraySerializer : IDynamicTypeSerializer
         serializer.DeserializeDirect<int[]>(stream, out var array); // m_array
         serializer.DeserializeDirect<int>(stream, out var length); // m_length
 
+        // Starlight-start
+        if (array == null || length < 0 || length > array.Length * 32L)
+            throw new InvalidDataException($"BitArray length {length} does not fit the received array of {array?.Length ?? 0} ints.");
+        // Starlight-end
+
         value = new BitArray(array)
         {
             Length = length
