@@ -423,7 +423,7 @@ namespace Robust.Shared.Serialization
             LogSzr.Debug($"Received server handshake with hash {hashStr}.");
 
             var fileName = CacheForHash(hashStr);
-            if (fileName == null || !File.Exists(fileName))
+            if (fileName == null || !File.Exists(fileName) || !TryLoadStringCache(fileName, msgMapStr.Hash!)) // Starlight-edit
             {
                 LogSzr.Debug($"No string cache for {hashStr}.");
                 var handshake = new MsgMapStrClientHandshake();
@@ -434,12 +434,8 @@ namespace Robust.Shared.Serialization
             else
             {
                 LogSzr.Debug($"We had a cached string map that matches {hashStr}.");
-                using var file = File.OpenRead(fileName);
-                var added = _dict.LoadFromPackage(file, out _);
-
                 _stringMapHash = msgMapStr.Hash!;
-                LogSzr.Debug($"Read {added} strings from cache {hashStr}.");
-                LogSzr.Debug($"Locked in at {_dict.StringCount} mapped strings ({ByteHelpers.FormatBytes(file.Length)}).");
+                LogSzr.Debug($"Locked in at {_dict.StringCount} mapped strings."); // Starlight-edit
                 // ok we're good now
                 var channel = msgMapStr.MsgChannel;
                 OnClientCompleteHandshake(_net, channel);
@@ -494,7 +490,7 @@ namespace Robust.Shared.Serialization
             hashStr = ConvertToBase64Url(hashStr);
 
             var fileName = CacheForHash(hashStr)!;
-            using var file = File.OpenWrite(fileName);
+            using var file = File.Create(fileName); // Starlight-edit: OpenWrite keeps the tail of a longer old file
             stream.CopyTo(file);
 
             LogSzr.Debug($"Wrote string cache {hashStr}.");

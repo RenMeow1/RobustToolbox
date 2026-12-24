@@ -1,4 +1,5 @@
 using System;
+using System.Buffers;
 using System.IO;
 using static SharpZstd.Interop.Zstd;
 
@@ -43,5 +44,30 @@ internal static class ZStdStarlight
             throw new InvalidDataException($"Data decompresses to more than the declared {declaredSize} bytes.");
 
         return result;
+    }
+
+    /// <summary>
+    /// Decompresses untrusted zstd data directly into <paramref name="destination"/>.
+    /// </summary>
+    public static int DecompressTo(Stream source, IBufferWriter<byte> destination, int maxSize)
+    {
+        using var decompress = new ZStdDecompressStream(source, false);
+
+        var total = 0;
+        while (total < maxSize)
+        {
+            var span = destination.GetSpan();
+            var read = decompress.Read(span[..Math.Min(span.Length, maxSize - total)]);
+            if (read == 0)
+                return total;
+
+            destination.Advance(read);
+            total += read;
+        }
+
+        if (decompress.ReadByte() != -1)
+            throw new InvalidDataException($"Data decompresses to more than {maxSize} bytes.");
+
+        return total;
     }
 }

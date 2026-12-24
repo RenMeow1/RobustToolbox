@@ -93,10 +93,13 @@ public abstract partial class SharedNetworkResourceManager : IDisposable, IPostI
 
             ValidateUpload(dataLength);
 
-            var pathData = new byte[pathLength];
-            await stream.ReadExactlyAsync(pathData).ConfigureAwait(false);
-            var data = new byte[dataLength];
-            await stream.ReadExactlyAsync(data).ConfigureAwait(false);
+            // Starlight-start
+            if (pathLength > MaxPathLength)
+                throw new InvalidDataException($"Uploaded file path of {pathLength} bytes is longer than the limit of {MaxPathLength}.");
+
+            var pathData = await ReadDeclaredAsync(stream, pathLength).ConfigureAwait(false);
+            var data = await ReadDeclaredAsync(stream, dataLength).ConfigureAwait(false);
+            // Starlight-end
 
             var path = new ResPath(Encoding.UTF8.GetString(pathData));
             yield return (path, data);
