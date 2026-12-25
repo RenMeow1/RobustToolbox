@@ -36,7 +36,7 @@ public sealed class DynamicTreeBroadPhase : IBroadPhase
 
     public DynamicTree.Proxy AddProxy(ref FixtureProxy proxy)
     {
-        var proxyId = _tree.CreateProxy(proxy.AABB, uint.MaxValue, proxy);
+        var proxyId = _tree.CreateProxy(proxy.AABB, unchecked((uint)proxy.Fixture.CollisionLayer), proxy);
         return proxyId;
     }
 

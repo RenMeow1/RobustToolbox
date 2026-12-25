@@ -1738,9 +1738,12 @@ public abstract partial class SharedTransformSystem
         DebugTools.Assert(!xform.NoLocalRotation || xform.LocalRotation == 0);
 
         var meta = MetaData(uid);
-        DirtyFields(uid, xform, meta,
-            nameof(TransformComponent.LocalPosition),
-            nameof(TransformComponent.LocalRotation));
+        if (oldRotation == xform.LocalRotation)
+            DirtyField(uid, xform, nameof(TransformComponent.LocalPosition), meta);
+        else
+            DirtyFields(uid, xform, meta,
+                nameof(TransformComponent.LocalPosition),
+                nameof(TransformComponent.LocalRotation));
         xform.MatricesDirty = true;
 
         if (!xform.Initialized)

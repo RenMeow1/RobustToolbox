@@ -157,7 +157,7 @@ public abstract partial class SharedPhysicsSystem
         public readonly int Index = Index;
 
         /// <summary>
-        /// Are we the special island that has all contact-less bodies in it?
+        /// Is this a batch of independent bodies without contacts or joints?
         /// This is treated separately for sleep purposes.
         /// </summary>
         public readonly bool LoneIsland = LoneIsland;
@@ -175,10 +175,11 @@ public abstract partial class SharedPhysicsSystem
     }
 
     // Caching for island generation.
-    private readonly HashSet<Entity<PhysicsComponent, TransformComponent>> _islandSet = new(64);
     private readonly Stack<Entity<PhysicsComponent, TransformComponent>> _bodyStack = new(64);
     private readonly List<Entity<PhysicsComponent, TransformComponent>> _awakeBodyList = new(256);
     private readonly List<IslandData> _islands = new(MaxIslands);
+    private readonly List<IslandData> _freeBatches = new();
+    private const int FreeBodyBatchSize = 256;
     private readonly SolveIslandsJob _solveIslandsJob = new();
     private readonly List<(Joint Original, Joint Joint)> _islandJoints = new(MaxIslands);
 
@@ -343,18 +344,33 @@ public abstract partial class SharedPhysicsSystem
     {
         // Build and simulated islands from awake bodies.
         _bodyStack.EnsureCapacity(AwakeBodies.Count);
-        _islandSet.EnsureCapacity(AwakeBodies.Count);
         _awakeBodyList.AddRange(AwakeBodies);
 
         var islandIndex = 0;
-        var loneIsland = new IslandData(
-            islandIndex++,
-            true,
-            _islandBodyPool.Get(),
-            _islandContactPool.Get(),
-            _islandJointPool.Get(),
-            // TODO: pool these lists??
-            new List<(Joint Joint, float Error)>());
+        // Keep constraints together. Independent bodies can use disjoint slices
+        // of the existing parallel solver buffers, even on a single grid.
+        var batchSize = _parallel.ParallelProcessCount > 1 ? FreeBodyBatchSize : int.MaxValue;
+        IslandData NewBatch() => new(islandIndex++, true, _islandBodyPool.Get(),
+            _islandContactPool.Get(), _islandJointPool.Get(), new());
+        var loneIsland = NewBatch();
+
+        void AddFreeBody(Entity<PhysicsComponent, TransformComponent> entity, EntityUid map)
+        {
+            if (loneIsland.Bodies.Count == batchSize)
+            {
+                _freeBatches.Add(loneIsland);
+                loneIsland = NewBatch();
+            }
+
+            loneIsland.MapUid = map;
+            loneIsland.Bodies.Add(entity);
+        }
+
+        // Reuse the graph traversal lists for isolated bodies. Only hand them
+        // off to an island when we find an actual constraint.
+        var bodies = _islandBodyPool.Get();
+        var contacts = _islandContactPool.Get();
+        var joints = _islandJointPool.Get();
 
         // Build the relevant islands / graphs for all bodies.
         foreach (var ent in _awakeBodyList)
@@ -390,13 +406,17 @@ public abstract partial class SharedPhysicsSystem
                 continue;
             }
 
-            // Start of a new island
-            var bodies = _islandBodyPool.Get();
-            var contacts = _islandContactPool.Get();
-            var joints = _islandJointPool.Get();
-            _bodyStack.Push(ent);
-
             seed.Island = true;
+            // Awake, isolated bodies need no graph walk. Keep relay targets
+            // on the full path because their joints can belong to another entity.
+            if (seed.Awake && seed.Contacts.First == null &&
+                !RelayTargetQuery.HasComp(seedUid) && !JointQuery.HasComp(seedUid))
+            {
+                AddFreeBody(ent, mapUid.Value);
+                continue;
+            }
+
+            _bodyStack.Push(ent);
 
             while (_bodyStack.TryPop(out var bodyEnt))
             {
@@ -404,8 +424,6 @@ public abstract partial class SharedPhysicsSystem
                 var body = bodyEnt.Comp1;
 
                 bodies.Add(bodyEnt);
-
-                _islandSet.Add(bodyEnt);
 
                 // Static bodies don't propagate islands
                 if (body.BodyType == BodyType.Static) continue;
@@ -536,26 +554,20 @@ public abstract partial class SharedPhysicsSystem
                 }
             }
 
-            int idx;
-
-            // Bodies not touching anything, hence we can just add it to the lone island.
+            // A sensor or a non-touching contact does not constrain this body.
             if (contacts.Count == 0 && joints.Count == 0)
             {
                 DebugTools.Assert(bodies.Count == 1 && bodies[0].Comp1.BodyType != BodyType.Static);
-                loneIsland.MapUid = mapUid.Value;
-                loneIsland.Bodies.Add(bodies[0]);
-                idx = loneIsland.Index;
+                AddFreeBody(ent, mapUid.Value);
+                bodies.Clear();
+                continue;
             }
-            else
+
+            var data = new IslandData(islandIndex++, false, bodies, contacts, joints, new())
             {
-                // TODO: pool the joint/error lists?
-                var data = new IslandData(islandIndex++, false, bodies, contacts, joints, new List<(Joint Joint, float Error)>())
-                {
-                    MapUid = mapUid.Value
-                };
-                _islands.Add(data);
-                idx = data.Index;
-            }
+                MapUid = mapUid.Value
+            };
+            _islands.Add(data);
 
             // Allow static bodies to be re-used in other islands
             for (var i = 0; i < bodies.Count; i++)
@@ -568,11 +580,21 @@ public abstract partial class SharedPhysicsSystem
                     body.Island = false;
                 }
 
-                body.IslandIndex[idx] = i;
+                body.IslandIndex[data.Index] = i;
             }
+
+            bodies = _islandBodyPool.Get();
+            contacts = _islandContactPool.Get();
+            joints = _islandJointPool.Get();
         }
 
-        // If we didn't use lone island just return it.
+        _islandBodyPool.Return(bodies);
+        _islandContactPool.Return(contacts);
+        _islandJointPool.Return(joints);
+
+        // Apply all connected islands first, then free bodies in discovery order.
+        _islands.AddRange(_freeBatches);
+        _freeBatches.Clear();
         if (loneIsland.Bodies.Count > 0)
         {
             _islands.Add(loneIsland);
@@ -588,8 +610,15 @@ public abstract partial class SharedPhysicsSystem
         foreach (var bodyEnt in island.Bodies)
         {
             var body = bodyEnt.Comp1;
-            DebugTools.Assert(body.IslandIndex.ContainsKey(island.Index));
-            body.IslandIndex.Remove(island.Index);
+            // The island lists already contain every visited body. Static
+            // bodies may occur more than once and are already unmarked.
+            body.Island = false;
+            if (!island.LoneIsland)
+            {
+                // Only constraints need a per-body index.
+                DebugTools.Assert(body.IslandIndex.ContainsKey(island.Index));
+                body.IslandIndex.Remove(island.Index);
+            }
         }
 
         _islandBodyPool.Return(island.Bodies);
@@ -612,22 +641,6 @@ public abstract partial class SharedPhysicsSystem
 
     protected virtual void Cleanup(float frameTime)
     {
-        foreach (var bodyEnt in _islandSet)
-        {
-            var body = bodyEnt.Comp1;
-
-            if (!body.Island || body.Deleted)
-            {
-                continue;
-            }
-
-            body.Island = false;
-            DebugTools.Assert(body.BodyType != BodyType.Static);
-
-            // So Box2D would update broadphase here buutttt we'll just wait until MoveEvent queue is used.
-        }
-
-        _islandSet.Clear();
         _bodyStack.Clear();
         _awakeBodyList.Clear();
     }
@@ -685,18 +698,29 @@ public abstract partial class SharedPhysicsSystem
 
         var phaseStart = PhaseTimestamp(); // Starlight-edit
 
-        _parallel.ProcessNow(_solveIslandsJob, islands.Length);
+        using (_prof.Group("Island workers"))
+        {
+            _parallel.ProcessNow(_solveIslandsJob, islands.Length);
+        }
 
         phaseStart = AddPhase(PhysicsPhase.SolveIslands, phaseStart); // Starlight-edit
 
         // Update data sequentially
+        var firstFree = islands.Length;
         for (var i = 0; i < islands.Length; i++)
         {
             ref readonly var island = ref islands[i];
 
             UpdateBodies(in island, solvedPositions, solvedAngles, linearVelocities, angularVelocities);
-            SleepBodies(in island, sleepStatus);
+            if (island.LoneIsland)
+                firstFree = Math.Min(firstFree, i);
+            else
+                SleepBodies(in island, sleepStatus);
         }
+
+        // Preserve the previous ordering of all free-body moves before sleep events.
+        for (var i = firstFree; i < islands.Length; i++)
+            SleepBodies(in islands[i], sleepStatus);
 
         AddPhase(PhysicsPhase.UpdateBodies, phaseStart); // Starlight-edit
     }
@@ -970,8 +994,7 @@ public abstract partial class SharedPhysicsSystem
         // Check sleep status for all of the bodies
         // Writing sleep timer is safe but updating awake or not is not safe.
 
-        // We have a special island for no-contact no-joint bodies and just run this custom sleeping behaviour
-        // for it while still keeping the benefits of a big island.
+        // Independent bodies sleep individually, regardless of batch boundaries.
         if (island.LoneIsland)
         {
             if (!prediction && data.SleepAllowed)
@@ -1111,18 +1134,17 @@ public abstract partial class SharedPhysicsSystem
             var xform = bodyEnt.Comp2;
 
             var linVelocity = linearVelocities[offset + i];
-            var physicsDirtied = false;
 
             if (!float.IsNaN(linVelocity.X) && !float.IsNaN(linVelocity.Y))
             {
-                physicsDirtied |= SetLinearVelocity(uid, linVelocity, false, body: body);
+                SetLinearVelocity(uid, linVelocity, wakeBody: !body.Awake, body: body);
             }
 
             var angVelocity = angularVelocities[offset + i];
 
             if (!float.IsNaN(angVelocity))
             {
-                physicsDirtied |= SetAngularVelocity(uid, angVelocity, false, body: body);
+                SetAngularVelocity(uid, angVelocity, body: body);
             }
 
             // Temporary NaN guards until PVS is fixed.
@@ -1133,11 +1155,6 @@ public abstract partial class SharedPhysicsSystem
                     xform.LocalPosition + position,
                     xform.LocalRotation + angle,
                     xform);
-            }
-
-            if (physicsDirtied)
-            {
-                Dirty(uid, body);
             }
         }
     }

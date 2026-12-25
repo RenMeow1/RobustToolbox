@@ -432,12 +432,20 @@ namespace Robust.Shared.Physics.Systems
             QueryBroadphase(broadphaseComp.StaticTree, state, aabb);
         }
 
-        private void QueryBroadphase(IBroadPhase broadPhase, (List<(FixtureProxy, FixtureProxy, PairFlag)>, HashSet<FixtureProxy> MoveBuffer, SharedBroadphaseSystem Broadphase, SharedPhysicsSystem PhysicsSystem, FixtureProxy) state, Box2 aabb)
+        private void QueryBroadphase(IBroadPhase broadPhase, (List<(FixtureProxy, FixtureProxy, PairFlag)> pairs, HashSet<FixtureProxy> moveBuffer, SharedBroadphaseSystem broadphase, SharedPhysicsSystem physicsSystem, FixtureProxy proxy) state, Box2 aabb)
         {
-            broadPhase.QueryAabb(ref state, static (
-                ref (List<(FixtureProxy, FixtureProxy, PairFlag)> pairs, HashSet<FixtureProxy> moveBuffer, SharedBroadphaseSystem broadphase, SharedPhysicsSystem physicsSystem, FixtureProxy proxy) tuple,
-                in FixtureProxy other) =>
+            // Collision filtering is bidirectional. Only a layerless fixture (e.g. a loose item)
+            // can safely reject whole subtrees using its own mask alone.
+            var fixture = state.proxy.Fixture;
+            var filter = fixture.CollisionLayer == 0 ? unchecked((uint)fixture.CollisionMask) : 0u;
+            if (fixture.CollisionLayer == 0 && filter == 0)
+                return;
+
+            var query = (state, broadPhase.Tree);
+            broadPhase.Tree.Query(ref query, static (ref query, id) =>
             {
+                var tuple = query.state;
+                var other = query.Tree.GetUserData(id)!;
                 DebugTools.Assert(other.Body.CanCollide);
                 // Logger.DebugS("physics", $"Checking {proxy.Entity} against {other.Fixture.Body.Owner} at {aabb}");
 
@@ -484,7 +492,7 @@ namespace Robust.Shared.Physics.Systems
                 }
 
                 return true;
-            }, aabb, true);
+            }, aabb, filter);
         }
 
         [Obsolete("Use Entity<T> variant")]
@@ -536,6 +544,12 @@ namespace Robust.Shared.Physics.Systems
             foreach (var contact in fixture.Contacts.Values)
             {
                 contact.Flags |= ContactFlags.Filter;
+            }
+
+            if (fixture.ProxyTree is { } tree)
+            {
+                foreach (var proxy in fixture.Proxies)
+                    tree.Tree.SetCategoryBits(proxy.ProxyId, unchecked((uint)fixture.CollisionLayer));
             }
 
             if (!Resolve(uid, ref xform))

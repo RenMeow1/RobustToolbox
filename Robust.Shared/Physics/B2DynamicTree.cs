@@ -542,6 +542,17 @@ namespace Robust.Shared.Physics
                 Assert(nodes[index].Height > 0);
             }
 
+            // A stack of identical boxes has the same insertion cost at every depth.
+            // Always parenting the entire stack builds a chain, making each move linear.
+            // Descending into the shorter child leaves every ancestor's bounds unchanged.
+            while (!nodes[bestSibling].IsLeaf && nodes[bestSibling].Aabb == boxD)
+            {
+                ref var node = ref nodes[bestSibling];
+                bestSibling = nodes[node.Child1].Height <= nodes[node.Child2].Height
+                    ? node.Child1
+                    : node.Child2;
+            }
+
             return bestSibling;
         }
 
@@ -878,6 +889,29 @@ namespace Robust.Shared.Physics
             Assert(aabb.Top - aabb.Bottom < PhysicsConstants.Huge);
             Assert(0 <= proxy && proxy < Capacity);
             Assert(_nodes[proxy].IsLeaf);
+
+            // Dense piles of layerless fixtures often move together. Keep nearby
+            // siblings together and refit exact bounds, stopping at the first
+            // unchanged ancestor. Reinsert as usual when the pair spreads out.
+            var nodes = _nodes;
+            ref var leaf = ref nodes[proxy];
+            var parent = leaf.Parent;
+            if (leaf.CategoryBits == 0 && parent != Proxy.Free &&
+                Box2.UnionPerimeter(nodes[parent].Aabb, aabb) <= 2 * Box2.Perimeter(aabb) + 1f)
+            {
+                leaf.Aabb = aabb;
+                while (parent != Proxy.Free)
+                {
+                    ref var node = ref nodes[parent];
+                    var bounds = nodes[node.Child1].Aabb.Union(nodes[node.Child2].Aabb);
+                    if (node.Aabb == bounds)
+                        break;
+
+                    node.Aabb = bounds;
+                    parent = node.Parent;
+                }
+                return;
+            }
 
             RemoveLeaf(proxy);
 
@@ -2021,7 +2055,32 @@ namespace Robust.Shared.Physics
             Query(ref callback, EasyQueryCallback, aabb);
         }
 
+        internal void SetCategoryBits(Proxy proxy, uint bits)
+        {
+            ref var leaf = ref _nodes[proxy];
+            Assert(leaf.IsLeaf);
+            if (leaf.CategoryBits == bits)
+                return;
+
+            leaf.CategoryBits = bits;
+            for (var parent = leaf.Parent; parent != Proxy.Free; parent = _nodes[parent].Parent)
+            {
+                ref var node = ref _nodes[parent];
+                var combined = _nodes[node.Child1].CategoryBits | _nodes[node.Child2].CategoryBits;
+                if (combined == node.CategoryBits)
+                    break;
+
+                node.CategoryBits = combined;
+            }
+        }
+
         public void Query<TState>(ref TState state, QueryCallback<TState> callback, in Box2 aabb)
+        {
+            Query(ref state, callback, aabb, 0);
+        }
+
+        // A zero filter means an ordinary spatial query, including leaves with no collision layer.
+        internal void Query<TState>(ref TState state, QueryCallback<TState> callback, in Box2 aabb, uint layerFilter)
         {
             var stack = new GrowableStack<Proxy>(stackalloc Proxy[256]);
             stack.Push(_root);
@@ -2037,7 +2096,7 @@ namespace Robust.Shared.Physics
 
                 // Skip bounds check with Unsafe.Add().
                 ref var node = ref Unsafe.Add(ref baseRef, nodeId);
-                if (node.Aabb.Intersects(aabb))
+                if ((layerFilter == 0 || (node.CategoryBits & layerFilter) != 0) && node.Aabb.Intersects(aabb))
                 {
                     if (node.IsLeaf)
                     {

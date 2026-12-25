@@ -776,6 +776,17 @@ public sealed partial class EntityLookupSystem : EntitySystem
         if (!TryGetCurrentBroadphase(xform, out var broadphase))
             return;
 
+        // A loose body directly on the grid already has a broadphase-local
+        // transform. Avoid a round trip through world coordinates for each substep.
+        if (xform.ParentUid == broadphase.Owner && xform.ChildCount == 0 &&
+            _physicsQuery.TryGetComponent(uid, out var body) && body.CanCollide)
+        {
+            var tree = body.BodyType == BodyType.Static ? broadphase.StaticTree : broadphase.DynamicTree;
+            AddOrUpdatePhysicsTree(uid, broadphase.Owner, xform, body, _fixturesQuery.GetComponent(uid), tree,
+                new Transform(xform.LocalPosition, xform.LocalRotation));
+            return;
+        }
+
         AddOrUpdateEntityTree(broadphase.Owner, broadphase, uid, xform);
     }
 
