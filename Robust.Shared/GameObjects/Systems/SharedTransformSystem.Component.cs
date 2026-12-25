@@ -1733,6 +1733,14 @@ public abstract partial class SharedTransformSystem
         if (xform._localPosition.EqualsApprox(pos) && xform.LocalRotation.EqualsApprox(rot))
             return;
 
+        ApplyLocalMove(uid, xform, pos, xform.NoLocalRotation ? xform.LocalRotation : NormalizeRotation(rot));
+    }
+
+    // The server solver can prepare these values off-thread. Only the ordered
+    // commit below touches the hierarchy, dirty tracking and move listeners.
+    internal void ApplyLocalMove(EntityUid uid, TransformComponent xform, Vector2 pos, Angle normalizedRotation,
+        TraversalHint hint = default)
+    {
         var oldParent = xform._parent;
         var oldPosition = xform._localPosition;
         var oldRotation = xform.LocalRotation;
@@ -1741,7 +1749,7 @@ public abstract partial class SharedTransformSystem
             xform._localPosition = pos;
 
         if (!xform.NoLocalRotation)
-            xform._localRotation = NormalizeRotation(rot);
+            xform._localRotation = normalizedRotation;
 
         DebugTools.Assert(!xform.NoLocalRotation || xform.LocalRotation == 0);
 
@@ -1763,7 +1771,7 @@ public abstract partial class SharedTransformSystem
             oldPosition,
             oldRotation,
             xform.MapUid,
-            checkTraversal: !oldPosition.Equals(pos));
+            checkTraversal: !oldPosition.Equals(pos), hint: hint);
     }
 
     #endregion

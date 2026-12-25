@@ -5,6 +5,7 @@ using System.Numerics;
 using System.Runtime.InteropServices;
 using Microsoft.Extensions.ObjectPool;
 using Robust.Shared.GameObjects;
+using Robust.Shared.Maths;
 using Robust.Shared.Physics.Components;
 using Robust.Shared.Physics.Dynamics;
 using Robust.Shared.Physics.Dynamics.Contacts;
@@ -695,6 +696,8 @@ public abstract partial class SharedPhysicsSystem
         _solveIslandsJob.System = this;
         _solveIslandsJob.Data = data;
         _solveIslandsJob.Prediction = prediction;
+        _solveIslandsJob.PrepareMoves = _netMan.IsServer && !prediction &&
+            totalBodies >= FreeBodyBatchSize && _parallel.ParallelProcessCount > 1;
 
         var phaseStart = PhaseTimestamp(); // Starlight-edit
 
@@ -725,11 +728,40 @@ public abstract partial class SharedPhysicsSystem
         AddPhase(PhysicsPhase.UpdateBodies, phaseStart); // Starlight-edit
     }
 
+    private readonly struct MovementPlan
+    {
+        public readonly Vector2 Origin;
+        public readonly Angle Rotation;
+        public readonly Vector2 Target;
+        public readonly Angle TargetRotation;
+        public readonly Vector2 Velocity;
+        public readonly SharedTransformSystem.TraversalHint Traversal;
+        public readonly bool ChangeVelocity;
+        public readonly bool Move;
+
+        public MovementPlan(SharedTransformSystem transform, TransformComponent xform, Vector2 step, float turn, Vector2 velocity, Vector2 solved)
+        {
+            Origin = xform.LocalPosition;
+            Rotation = xform.LocalRotation;
+            Target = Origin + step;
+            var rotation = Rotation + turn;
+            Move = !float.IsNaN(step.X) && !float.IsNaN(step.Y) &&
+                (!Origin.EqualsApprox(Target) || !Rotation.EqualsApprox(rotation));
+            TargetRotation = Move ? SharedTransformSystem.NormalizeRotation(rotation) : Rotation;
+            Traversal = Move ? transform.PrepareTraversal(xform, Target) : default;
+            Velocity = velocity;
+            ChangeVelocity = !float.IsNaN(solved.X) && !float.IsNaN(solved.Y) &&
+                !velocity.EqualsApprox(solved, 0.0000001f);
+        }
+    }
+
     private sealed class SolveIslandsJob : IParallelRobustJob
     {
         public SharedPhysicsSystem System = default!;
         public SolverData Data;
         public bool Prediction;
+        public bool PrepareMoves;
+        public MovementPlan[] Moves = Array.Empty<MovementPlan>();
         public Vector2[] SolvedPositions = Array.Empty<Vector2>();
         public float[] SolvedAngles = Array.Empty<float>();
         public Vector2[] LinearVelocities = Array.Empty<Vector2>();
@@ -750,6 +782,7 @@ public abstract partial class SharedPhysicsSystem
             LinearVelocities = new Vector2[capacity];
             AngularVelocities = new float[capacity];
             SleepStatus = new bool[capacity];
+            Moves = new MovementPlan[capacity];
         }
 
         public void Execute(int index)
@@ -757,6 +790,19 @@ public abstract partial class SharedPhysicsSystem
             ref var island = ref CollectionsMarshal.AsSpan(System._islands)[index];
             System.SolveIsland(ref island, in Data, Prediction, SolvedPositions, SolvedAngles,
                 LinearVelocities, AngularVelocities, SleepStatus);
+
+            // Reuse the island workers and their disjoint output slices. No
+            // second dispatch or synchronization barrier per physics substep.
+            if (!PrepareMoves || !island.LoneIsland)
+                return;
+
+            for (var i = 0; i < island.Bodies.Count; i++)
+            {
+                var slot = island.Offset + i;
+                var ent = island.Bodies[i];
+                Moves[slot] = new MovementPlan(System._transform, ent.Comp2, SolvedPositions[slot], SolvedAngles[slot],
+                    ent.Comp1.LinearVelocity, LinearVelocities[slot]);
+            }
         }
     }
 
@@ -1135,7 +1181,17 @@ public abstract partial class SharedPhysicsSystem
 
             var linVelocity = linearVelocities[offset + i];
 
-            if ((!body.Awake || linVelocity != body.LinearVelocity) &&
+            var prepared = island.LoneIsland && _solveIslandsJob.PrepareMoves;
+            ref readonly var plan = ref _solveIslandsJob.Moves[offset + i];
+            if (prepared && body.Awake && body.LinearVelocity == plan.Velocity)
+            {
+                if (plan.ChangeVelocity)
+                {
+                    body.LinearVelocity = linVelocity;
+                    DirtyField(uid, body, nameof(PhysicsComponent.LinearVelocity));
+                }
+            }
+            else if ((!body.Awake || linVelocity != body.LinearVelocity) &&
                 !float.IsNaN(linVelocity.X) && !float.IsNaN(linVelocity.Y))
             {
                 SetLinearVelocity(uid, linVelocity, wakeBody: !body.Awake, body: body);
@@ -1146,6 +1202,16 @@ public abstract partial class SharedPhysicsSystem
             if ((angVelocity != 0 || body.AngularVelocity != 0) && !float.IsNaN(angVelocity))
             {
                 SetAngularVelocity(uid, angVelocity, body: body);
+            }
+
+            // An earlier move or velocity callback can teleport a later body.
+            // In that case apply the original relative step to its live pose.
+            if (prepared && xform.ParentUid.IsValid() && xform.LocalPosition == plan.Origin &&
+                xform.LocalRotation.Theta == plan.Rotation.Theta)
+            {
+                if (plan.Move)
+                    _transform.ApplyLocalMove(uid, xform, plan.Target, plan.TargetRotation, plan.Traversal);
+                continue;
             }
 
             // Temporary NaN guards until PVS is fixed.

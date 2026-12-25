@@ -275,13 +275,42 @@ namespace Robust.Shared.GameObjects
             return true;
         }
 
+        internal readonly record struct TraversalHint(EntityUid Parent, EntityUid Map, uint Revision);
+
+        // Read only. Do not access the lazy LocalMatrix cache from the workers.
+        // Only cache a confirmed stay on the current grid or map. All crossings
+        // still take the normal traversal path after movement callbacks.
+        internal TraversalHint PrepareTraversal(TransformComponent xform, Vector2 target)
+        {
+            if (!xform.GridTraversal || xform.Anchored || xform.MapUid is not {} map)
+                return default;
+
+            var parent = xform.ParentUid;
+            var world = target;
+            if (parent != map)
+            {
+                if (parent != xform.GridUid || !XformQuery.TryGetComponent(parent, out var grid) ||
+                    grid.ParentUid != map)
+                    return default;
+
+                world = Vector2.Transform(target, Matrix3Helpers.CreateTransform(grid.LocalPosition, grid.LocalRotation));
+            }
+
+            var found = _map.TryFindGridAt(map, world, out var uid, out _);
+            if (found ? uid != parent : parent != map || xform.GridUid != null)
+                return default;
+
+            return new TraversalHint(parent, map, _map.TraversalRevision);
+        }
+
         internal void RaiseMoveEvent(
             Entity<TransformComponent, MetaDataComponent> ent,
             EntityUid oldParent,
             Vector2 oldPosition,
             Angle oldRotation,
             EntityUid? oldMap,
-            bool checkTraversal = true)
+            bool checkTraversal = true,
+            TraversalHint hint = default)
         {
             var pos = ent.Comp1._parent == EntityUid.Invalid
                 ? default
@@ -313,6 +342,11 @@ namespace Robust.Shared.GameObjects
             // have finished running first. Ideally this shouldn't be required, but this is here just in case
             if (checkTraversal)
             {
+                if (hint.Parent.IsValid() && hint.Revision == _map.TraversalRevision &&
+                    hint.Parent == ent.Comp1.ParentUid && hint.Map == ent.Comp1.MapUid &&
+                    pos.Position == ent.Comp1.LocalPosition)
+                    return;
+
                 _traversal.CheckTraverse(ent);
             }
         }

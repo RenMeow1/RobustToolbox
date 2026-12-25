@@ -25,6 +25,7 @@ using Robust.Shared.Log;
 using Robust.Shared.Network;
 using Robust.Shared.Network.Messages;
 using Robust.Shared.Profiling;
+using Robust.Shared.Physics.Components;
 using Robust.Shared.Replays;
 using Robust.Shared.Timing;
 using Robust.Shared.Utility;
@@ -1730,8 +1731,52 @@ namespace Robust.Client.GameStates
                 meta._flags |= MetaDataFlags.Detached;
         }
 
+        // Consecutive movement snapshots usually contain the same one or two
+        // components. Pair these directly instead of rebuilding a dictionary for
+        // every item. Validate the whole pair before changing either component.
+        private bool TryApplyMotion(in StateData data, IEventBus bus, GameTick toTick)
+        {
+            if (data.Created || data.EnteringPvs || data.PendingReapply != null ||
+                data.CurState is not { NetComponents: null } current || data.NextState == null)
+                return false;
+
+            var changes = current.ComponentChanges.Span;
+            var next = data.NextState.ComponentChanges.Span;
+            if (changes.Length is < 1 or > 2 || changes.Length != next.Length ||
+                changes[0].NetID != _xformCompNetId || next[0].NetID != _xformCompNetId ||
+                changes[0].LastModifiedTick <= data.LastApplied || next[0].LastModifiedTick != toTick + 1 ||
+                changes[0].State is not TransformComponentDeltaState ||
+                !data.Meta.NetComponents.TryGetValue(changes[0].NetID, out var transform))
+                return false;
+
+            IComponent? body = null;
+            if (changes.Length == 2 &&
+                (changes[1].NetID != next[1].NetID || changes[1].State is not PhysicsComponentDeltaState ||
+                 changes[1].LastModifiedTick <= data.LastApplied || next[1].LastModifiedTick != toTick + 1 ||
+                 !data.Meta.NetComponents.TryGetValue(changes[1].NetID, out body)))
+                return false;
+
+            // As on the general path, set both ticks before invoking any handler.
+            transform.LastModifiedTick = changes[0].LastModifiedTick;
+            if (body != null)
+                body.LastModifiedTick = changes[1].LastModifiedTick;
+
+            var move = new ComponentHandleState(changes[0].State, next[0].State);
+            bus.RaiseComponentEvent(data.Uid, transform, ref move);
+            if (body != null)
+            {
+                var velocity = new ComponentHandleState(changes[1].State, next[1].State);
+                bus.RaiseComponentEvent(data.Uid, body, ref velocity);
+            }
+
+            return true;
+        }
+
         private void HandleEntityState(in StateData data, IEventBus bus, GameTick toTick)
         {
+            if (TryApplyMotion(data, bus, toTick))
+                return;
+
             _compStateWork.Clear();
 
             // First remove any deleted components

@@ -201,8 +201,13 @@ public abstract partial class SharedMapSystem
         return GetGridPosition((grid.Owner, grid.Comp1), worldPos, worldRot);
     }
 
+    // Physics workers query a stable grid tree. A move callback may change
+    // it before another body's turn, even within the same simulation tick.
+    internal uint TraversalRevision { get; private set; }
+
     private void OnGridBoundsChange(EntityUid uid, MapGridComponent component)
     {
+        TraversalRevision++;
         // Just MapLoader things.
         if (component.MapProxy == DynamicTree.Proxy.Free) return;
 
@@ -219,6 +224,7 @@ public abstract partial class SharedMapSystem
 
     private void OnGridMove(EntityUid uid, MapGridComponent component, ref MoveEvent args)
     {
+        TraversalRevision++;
         if (args.ParentChanged)
         {
             OnParentChange(uid, component, ref args);
@@ -296,6 +302,7 @@ public abstract partial class SharedMapSystem
 
     private void OnGridHandleState(EntityUid uid, MapGridComponent component, ref ComponentHandleState args)
     {
+        TraversalRevision++;
         switch (args.Current)
         {
             case MapGridComponentDeltaState delta:
@@ -556,12 +563,14 @@ public abstract partial class SharedMapSystem
 
     private void OnGridAdd(EntityUid uid, MapGridComponent component, ComponentAdd args)
     {
+        TraversalRevision++;
         var msg = new GridAddEvent(uid);
         RaiseLocalEvent(uid, msg, true);
     }
 
     private void OnGridInit(EntityUid uid, MapGridComponent component, ComponentInit args)
     {
+        TraversalRevision++;
         var xform = _xformQuery.GetComponent(uid);
 
         // Force networkedmapmanager to send it due to non-ECS legacy code.
@@ -606,6 +615,7 @@ public abstract partial class SharedMapSystem
 
     private void OnGridRemove(EntityUid uid, MapGridComponent component, ref ComponentShutdown args)
     {
+        TraversalRevision++;
         Log.Info($"Removing grid {ToPrettyString(uid)}");
         if (TryComp(uid, out TransformComponent? xform) && xform.MapUid != null)
         {
@@ -629,6 +639,7 @@ public abstract partial class SharedMapSystem
 
     private void AddGrid(EntityUid uid, MapGridComponent grid)
     {
+        TraversalRevision++;
         DebugTools.Assert(!_mapQuery.HasComponent(uid));
         var aabb = GetWorldAABB(uid, grid);
 
@@ -650,6 +661,7 @@ public abstract partial class SharedMapSystem
 
     private void RemoveGrid(EntityUid uid, MapGridComponent grid, EntityUid mapUid)
     {
+        TraversalRevision++;
         if (grid.MapProxy != DynamicTree.Proxy.Free && TryComp<GridTreeComponent>(mapUid, out var gridTree))
         {
             gridTree.Tree.DestroyProxy(grid.MapProxy);
@@ -665,6 +677,7 @@ public abstract partial class SharedMapSystem
 
     private void RemoveChunk(EntityUid uid, MapGridComponent grid, Vector2i origin)
     {
+        TraversalRevision++;
         if (!grid.Chunks.TryGetValue(origin, out var chunk))
             return;
 
@@ -1808,6 +1821,7 @@ public abstract partial class SharedMapSystem
     private void OnTileModified(EntityUid uid, MapGridComponent grid, MapChunk mapChunk, Vector2i tileIndices, Tile newTile, Tile oldTile,
         bool shapeChanged)
     {
+        TraversalRevision++;
         // As the collision regeneration can potentially delete the chunk we'll notify of the tile changed first.
         var gridTile = mapChunk.ChunkTileToGridTile(tileIndices);
         mapChunk.LastTileModifiedTick = _timing.CurTick;
