@@ -41,6 +41,11 @@ public abstract partial class EntityManager
         }
 
         var curTick = _gameTiming.CurTick;
+        // A second physics substep still moves the body and raises move events.
+        // The delta already reads its final value when the tick is serialized.
+        if (comp.LastModifiedFields[idx] == curTick && comp.LastModifiedTick == curTick)
+            return;
+
         comp.LastModifiedFields[idx] = curTick;
         DirtyInternal(uid, comp, metadata, false);
     }
@@ -60,6 +65,11 @@ public abstract partial class EntityManager
         }
 
         var curTick = _gameTiming.CurTick;
+        // A second physics substep still moves the body and raises move events.
+        // The delta already reads its final value when the tick is serialized.
+        if (comp.LastModifiedFields[idx] == curTick && comp.LastModifiedTick == curTick)
+            return;
+
         comp.LastModifiedFields[idx] = curTick;
         DirtyInternal(uid, comp, metadata, false);
     }

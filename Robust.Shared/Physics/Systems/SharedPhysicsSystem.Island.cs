@@ -1135,14 +1135,15 @@ public abstract partial class SharedPhysicsSystem
 
             var linVelocity = linearVelocities[offset + i];
 
-            if (!float.IsNaN(linVelocity.X) && !float.IsNaN(linVelocity.Y))
+            if ((!body.Awake || linVelocity != body.LinearVelocity) &&
+                !float.IsNaN(linVelocity.X) && !float.IsNaN(linVelocity.Y))
             {
                 SetLinearVelocity(uid, linVelocity, wakeBody: !body.Awake, body: body);
             }
 
             var angVelocity = angularVelocities[offset + i];
 
-            if (!float.IsNaN(angVelocity))
+            if ((angVelocity != 0 || body.AngularVelocity != 0) && !float.IsNaN(angVelocity))
             {
                 SetAngularVelocity(uid, angVelocity, body: body);
             }

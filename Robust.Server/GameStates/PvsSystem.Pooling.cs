@@ -71,8 +71,15 @@ internal sealed partial class PvsSystem
         }
     }
 
+    // Session generation and cleanup run on the same worker. Keep small
+    // lists local to avoid contending on the shared pool for each moving body.
+    [ThreadStatic] private static Stack<List<ComponentChange>>? _smallChanges;
+
     private List<ComponentChange> GetComponentChangeList(int capacity)
     {
+        if (capacity <= 2)
+            return _smallChanges?.TryPop(out var small) == true ? small : new List<ComponentChange>(2);
+
         var list = _componentChangeListPool.Get();
         list.EnsureCapacity(capacity);
         return list;
@@ -86,7 +93,15 @@ internal sealed partial class PvsSystem
     private void ReturnEntityState(EntityState state)
     {
         if (state.ComponentChanges.Value is List<ComponentChange> changes)
-            _componentChangeListPool.Return(changes);
+        {
+            if (changes.Capacity <= 2 && (_smallChanges ??= new()).Count < 8192)
+            {
+                changes.Clear();
+                _smallChanges.Push(changes);
+            }
+            else
+                _componentChangeListPool.Return(changes);
+        }
 
         if (state.NetComponents is { } netComps)
         {

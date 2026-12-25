@@ -92,7 +92,10 @@ namespace Robust.Shared.Network.Messages
 
             try
             {
-                serializer.DeserializeDirect(finalStream, out State);
+                // Read frequent small fields directly from a contiguous block.
+                // Keep the pooled stream alive until the reader has finished.
+                using var reader = new MemoryStream(finalStream.GetBuffer(), 0, (int) finalStream.Length, false);
+                serializer.DeserializeDirect(reader, out State);
             }
             finally
             {

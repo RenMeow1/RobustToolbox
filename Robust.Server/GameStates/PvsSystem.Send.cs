@@ -33,18 +33,18 @@ internal sealed partial class PvsSystem
 
     private void SendSessionState(PvsSession data, ZStdCompressionContext ctx, GameTick sendTick)
     {
-        // Ensure it gets disposed if any exceptions happen.
-        using var stateStream = data.StateStream;
-        data.StateStream = null;
+        // Don't retain unusually large buffers (e.g. the initial full state).
+        var stateStream = data.StateStream;
+        if (stateStream is { Capacity: > 512 * 1024 })
+            data.StateStream = null;
 
         // PVS benchmarks use dummy sessions.
         // ReSharper disable once ConditionIsAlwaysTrueOrFalseAccordingToNullableAPIContract
         if (data.Session.Channel is not DummyChannel)
         {
-            if (!data.Session.Channel.IsConnected)
+            if (stateStream == null || !data.Session.Channel.IsConnected)
                 return;
 
-            DebugTools.AssertNotEqual(stateStream, null);
             var msg = new MsgState
             {
                 StateStream = stateStream,

@@ -470,6 +470,7 @@ namespace Robust.Shared.GameObjects
                 var netId = reg.NetID.Value;
                 metadata ??= MetaQuery.GetComponentInternal(uid);
                 metadata.NetComponents.Add(netId, component);
+                metadata.LastNonMotionChange = CurrentTick;
             }
 
             if (component is IComponentDelta delta)

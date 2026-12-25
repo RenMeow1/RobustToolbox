@@ -1129,8 +1129,6 @@ public abstract partial class SharedTransformSystem
     internal void OnGetState(EntityUid uid, TransformComponent component, ref ComponentGetState args)
     {
         DebugTools.Assert(!component.ParentUid.IsValid() || (!Deleted(component.ParentUid) && !EntityManager.IsQueuedForDeletion(component.ParentUid)));
-        var parent = GetNetEntity(component.ParentUid);
-
         if (args.FromTick > component.CreationTick)
         {
             var aspects = EntityManager.GetModifiedAspects(component, args.FromTick);
@@ -1149,7 +1147,7 @@ public abstract partial class SharedTransformSystem
                     state.Rotation = component.LocalRotation;
 
                 if ((aspects & (1UL << TransformParentIndex)) != 0)
-                    state.ParentID = parent;
+                    state.ParentID = GetNetEntity(component.ParentUid);
 
                 if ((aspects & (1UL << TransformNoLocalRotationIndex)) != 0)
                     state.NoLocalRotation = component.NoLocalRotation;
@@ -1165,14 +1163,23 @@ public abstract partial class SharedTransformSystem
         args.State = new TransformComponentState(
             component.LocalPosition,
             component.LocalRotation,
-            parent,
+            GetNetEntity(component.ParentUid),
             component.NoLocalRotation,
             component.Anchored);
     }
 
     internal void OnHandleState(EntityUid uid, TransformComponent xform, ref ComponentHandleState args)
     {
-        if (GetTransformState(xform, args.Current) is { } newState)
+        // A position-only delta on a loose item has no parent or anchoring
+        // transition. Avoid building two full states and resolving the same
+        // parent, but keep the move event and next-tick interpolation.
+        if (args.Current is TransformComponentDeltaState delta &&
+            delta.ChangedFields == 1UL << TransformLocalPositionIndex &&
+            !xform.Anchored && xform.ParentUid.IsValid())
+        {
+            SetCoordinates(uid, xform, new EntityCoordinates(xform.ParentUid, delta.LocalPosition), unanchor: false);
+        }
+        else if (GetTransformState(xform, args.Current) is { } newState)
         {
             var parent = EnsureEntity<TransformComponent>(newState.ParentID, uid);
             var oldAnchored = xform.Anchored;
@@ -1249,7 +1256,8 @@ public abstract partial class SharedTransformSystem
                     xform.NoLocalRotation,
                     xform.Anchored);
 
-                return delta.CreateNewFullState(fullState);
+                delta.ApplyToFullState(fullState);
+                return fullState;
             }
             default:
                 return null;

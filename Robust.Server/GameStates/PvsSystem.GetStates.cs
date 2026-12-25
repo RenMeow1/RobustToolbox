@@ -24,34 +24,50 @@ internal sealed partial class PvsSystem
     /// <returns>New entity State for the given entity.</returns>
     private EntityState GetEntityState(ICommonSession? player, EntityUid entityUid, GameTick fromTick, MetaDataComponent meta)
     {
-        var changed = GetComponentChangeList(meta.NetComponents.Count);
+        var changed = GetComponentChangeList(fromTick == GameTick.Zero ? meta.NetComponents.Count : 2);
 
         bool sendCompList = meta.LastComponentRemoved > fromTick;
         HashSet<ushort>? netComps = sendCompList ? GetNetComponentSet() : null;
         var stateEv = new ComponentGetState(player, fromTick);
 
-        foreach (var (netId, component) in meta.NetComponents)
+        // Most moving bodies only changed two components. Keep per-session filters,
+        // delta baselines and the full removal list on the same path as ordinary updates.
+        if (!sendCompList && fromTick != GameTick.Zero && fromTick >= meta.LastNonMotionChange &&
+            _transformNetId is {} transform && _physicsNetId is {} physics)
+        {
+            if (meta.NetComponents.TryGetValue(transform, out var xform))
+                Append(transform, xform);
+            if (meta.NetComponents.TryGetValue(physics, out var body))
+                Append(physics, body);
+        }
+        else
+        {
+            foreach (var (netId, component) in meta.NetComponents)
+                Append(netId, component);
+        }
+
+        void Append(ushort netId, IComponent component)
         {
             DebugTools.Assert(component.NetSyncEnabled);
 
             if (component.Deleted || !component.Initialized)
             {
                 Log.Error($"Entity manager returned deleted or uninitialized component of type {component.GetType()} on entity {ToPrettyString(entityUid)} while generating entity state data for {player?.Name ?? "replay"}");
-                continue;
+                return;
             }
 
             if (component.SendOnlyToOwner && player != null && player.AttachedEntity != entityUid)
-                continue;
+                return;
 
             if (component.LastModifiedTick <= fromTick)
             {
                 if (sendCompList && (!component.SessionSpecific || player == null || EntityManager.CanGetComponentState(component, player)))
                     netComps!.Add(netId);
-                continue;
+                return;
             }
 
             if (component.SessionSpecific && player != null && !EntityManager.CanGetComponentState(component, player))
-                continue;
+                return;
 
             var state = ComponentState(entityUid, component, netId, ref stateEv, out var excludeReplays);
 
@@ -62,7 +78,7 @@ internal sealed partial class PvsSystem
             }
 
             if (excludeReplays && player == null)
-                continue;
+                return;
 
             changed.Add(new ComponentChange(netId, state, component.LastModifiedTick));
 

@@ -414,6 +414,20 @@ namespace Robust.Shared.GameObjects
             return newChange;
         }
 
+        private void DirtySingle(EntityUid uid, IComponent component, MetaDataComponent? meta)
+        {
+            if (component is not (TransformComponent or PhysicsComponent))
+                MarkNonMotionChange(uid, ref meta);
+
+            DirtyEntity(uid, meta);
+        }
+
+        private void MarkNonMotionChange(EntityUid uid, ref MetaDataComponent? meta)
+        {
+            if (MetaQuery.ResolveInternal(uid, ref meta))
+                meta.LastNonMotionChange = CurrentTick;
+        }
+
         /// <inheritdoc />
         public virtual void DirtyEntity(EntityUid uid, MetaDataComponent? metadata = null)
         {
@@ -452,7 +466,7 @@ namespace Robust.Shared.GameObjects
                 return;
 
             if (DirtyComponent(component, isUnclassifiedChange))
-                DirtyEntity(uid, meta);
+                DirtySingle(uid, component, meta);
         }
 
         /// <inheritdoc />
@@ -471,7 +485,7 @@ namespace Robust.Shared.GameObjects
                 return;
 
             if (DirtyComponent(ent.Comp, isUnclassifiedChange))
-                DirtyEntity(ent, meta);
+                DirtySingle(ent.Owner, ent.Comp, meta);
         }
 
         /// <inheritdoc />
@@ -486,6 +500,7 @@ namespace Robust.Shared.GameObjects
 
             // We're not gonna bother checking ent.Comp.NetSyncEnabled
             // chances are at least one of these components didn't get net-sync disabled.
+            MarkNonMotionChange(ent.Owner, ref meta);
             DirtyEntity(ent, meta);
             DirtyComponent(ent.Comp1);
             DirtyComponent(ent.Comp2);
@@ -506,6 +521,7 @@ namespace Robust.Shared.GameObjects
 
             // We're not gonna bother checking ent.Comp.NetSyncEnabled
             // chances are at least one of these components didn't get net-sync disabled.
+            MarkNonMotionChange(ent.Owner, ref meta);
             DirtyEntity(ent, meta);
             DirtyComponent(ent.Comp1);
             DirtyComponent(ent.Comp2);
@@ -530,6 +546,7 @@ namespace Robust.Shared.GameObjects
 
             // We're not gonna bother checking ent.Comp.NetSyncEnabled
             // chances are at least one of these components didn't get net-sync disabled.
+            MarkNonMotionChange(ent.Owner, ref meta);
             DirtyEntity(ent, meta);
             DirtyComponent(ent.Comp1);
             DirtyComponent(ent.Comp2);

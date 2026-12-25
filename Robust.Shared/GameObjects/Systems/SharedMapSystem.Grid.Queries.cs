@@ -47,51 +47,38 @@ public abstract partial class SharedMapSystem
 
         uid = EntityUid.Invalid;
         grid = null;
-        var state = (uid, grid, worldPos, this, _transform);
-
-        FindGridsIntersecting(mapEnt, aabb, ref state, static (EntityUid iUid, MapGridComponent iGrid, ref (
-            EntityUid uid,
-            MapGridComponent? grid,
-            Vector2 worldPos,
-            SharedMapSystem mapSystem,
-            SharedTransformSystem xformSystem) tuple) =>
+        // A point can only occupy its own chunk. Query the same expanded
+        // tree bounds in the same order, but skip the shape, transformed AABB
+        // and chunk enumeration used by general intersection queries.
+        if (_gridTreeQuery.TryGetComponent(mapEnt, out var gridTree))
         {
-            // Turn the worldPos into a localPos and work out the relevant chunk we need to check
-            // This is much faster than iterating over every chunk individually.
-            // (though now we need some extra calcs up front).
+            var state = (uid, grid, worldPos, gridTree, _transform);
+            gridTree.Tree.Query(ref state, static (ref (EntityUid uid, MapGridComponent? grid,
+                Vector2 worldPos, GridTreeComponent gridTree,
+                SharedTransformSystem transform) query, DynamicTree.Proxy proxy) =>
+            {
+                var data = query.gridTree.Tree.GetUserData(proxy);
+                var local = Vector2.Transform(query.worldPos, query.transform.GetInvWorldMatrix(data.Uid));
+                var size = data.Grid.ChunkSize;
+                if (!data.Grid.Chunks.TryGetValue(GetChunkIndices(local, size), out var chunk) ||
+                    chunk.GetTile(GetChunkRelative(local, size)).IsEmpty)
+                    return true;
 
-            // Doesn't use WorldBounds because it's just an AABB.
-            var matrix = tuple.xformSystem.GetInvWorldMatrix(iUid);
-            var localPos = Vector2.Transform(tuple.worldPos, matrix);
+                query.uid = data.Uid;
+                query.grid = data.Grid;
+                return false;
+            }, aabb);
 
-            // NOTE:
-            // If you change this to use fixtures instead (i.e. if you want half-tiles) then you need to make sure
-            // you account for the fact that fixtures are shrunk slightly!
-            var chunkIndices = GetChunkIndices(localPos, iGrid.ChunkSize);
+            uid = state.uid;
+            grid = state.grid;
+        }
 
-            if (!iGrid.Chunks.TryGetValue(chunkIndices, out var chunk))
-                return true;
-
-            var chunkRelative = GetChunkRelative(localPos, iGrid.ChunkSize);
-            var chunkTile = chunk.GetTile(chunkRelative);
-
-            if (chunkTile.IsEmpty)
-                return true;
-
-            tuple.uid = iUid;
-            tuple.grid = iGrid;
-            return false;
-        }, approx: true, includeMap: false);
-
-        if (state.grid == null && _gridQuery.TryGetComponent(mapEnt, out var mapGrid))
+        if (grid == null && _gridQuery.TryGetComponent(mapEnt, out var mapGrid))
         {
             uid = mapEnt;
             grid = mapGrid;
-            return true;
         }
 
-        uid = state.uid;
-        grid = state.grid;
         return grid != null;
     }
 

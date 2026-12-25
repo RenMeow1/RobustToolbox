@@ -19,6 +19,7 @@ using Robust.Shared.GameStates;
 using Robust.Shared.Map;
 using Robust.Shared.Network;
 using Robust.Shared.Player;
+using Robust.Shared.Profiling;
 using Robust.Shared.Threading;
 using Robust.Shared.Timing;
 using Robust.Shared.Utility;
@@ -28,6 +29,7 @@ namespace Robust.Server.GameStates;
 
 internal sealed partial class PvsSystem : EntitySystem
 {
+    [Dependency] private ProfManager _netProfile = default!;
     [Dependency] private IConfigurationManager _configManager = default!;
     [Dependency] private IServerEntityNetworkManager _netEntMan = default!;
     [Dependency] private IPlayerManager _playerManager = default!;
@@ -124,6 +126,8 @@ internal sealed partial class PvsSystem : EntitySystem
     private bool _async;
 
     private DefaultObjectPool<PvsThreadResources> _threadResourcesPool = default!;
+    private ushort? _transformNetId;
+    private ushort? _physicsNetId;
     private EntityEventBus.DirectedEventHandler?[]? _getStateHandlers;
 
     private static readonly Histogram Histogram = Metrics.CreateHistogram("robust_game_state_update_usage",
@@ -211,7 +215,12 @@ internal sealed partial class PvsSystem : EntitySystem
     /// </summary>
     internal void SendGameStates(ICommonSession[] players)
     {
-        _getStateHandlers ??= EntityManager.EventBusInternal.GetNetCompEventHandlers<ComponentGetState>();
+        if (_getStateHandlers == null)
+        {
+            _getStateHandlers = EntityManager.EventBusInternal.GetNetCompEventHandlers<ComponentGetState>();
+            _transformNetId = EntityManager.ComponentFactory.GetRegistration<TransformComponent>().NetID;
+            _physicsNetId = EntityManager.ComponentFactory.GetRegistration<Robust.Shared.Physics.Components.PhysicsComponent>().NetID;
+        }
 
         // Wait for pending jobs and process disconnected players
         ProcessDisconnections();
@@ -220,10 +229,12 @@ internal sealed partial class PvsSystem : EntitySystem
         CacheSessionData(players);
 
         // Get visible chunks, and update any dirty chunks.
-        BeforeSerializeStates();
+        using (_netProfile.Group("BeforeSerializeStates"))
+            BeforeSerializeStates();
 
         // Construct & serialize the game state for each player (and update the replay).
-        SerializeStates();
+        using (_netProfile.Group("SerializeStates"))
+            SerializeStates();
 
         foreach (var uid in _toDelete)
         {
@@ -232,12 +243,14 @@ internal sealed partial class PvsSystem : EntitySystem
         _toDelete.Clear();
 
         // Compress & send the states.
-        SendStates();
+        using (_netProfile.Group("SendStates"))
+            SendStates();
 
         PublishMetrics(); // Starlight-edit
 
         // Cull deletion history.
-        AfterSerializeStates();
+        using (_netProfile.Group("AfterSerializeStates"))
+            AfterSerializeStates();
 
         ProcessLeavePvs();
     }

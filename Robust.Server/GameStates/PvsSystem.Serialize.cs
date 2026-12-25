@@ -1,4 +1,5 @@
 using System;
+using System.IO;
 using System.Threading.Tasks;
 using Prometheus;
 using Robust.Shared.GameObjects;
@@ -54,6 +55,11 @@ internal sealed partial class PvsSystem
         }
         catch (Exception e) // Catch EVERY exception
         {
+            // A failed computation must never re-send the previous tick's
+            // buffer or publish a partially serialized state.
+            if (i >= 0)
+                _sessions[i].StateStream = null;
+
             var source = i >= 0 ? _sessions[i].Session.ToString() : "replays";
             Log.Log(LogLevel.Error, e, $"Caught exception while serializing game state for {source}.");
 #if !EXCEPTION_TOLERANCE
@@ -80,7 +86,6 @@ internal sealed partial class PvsSystem
 
         var state = ComputeSessionState(data);
         InterlockedHelper.Min(ref _oldestAck, data.FromTick.Value);
-        DebugTools.AssertEqual(data.StateStream, null);
 
         // Starlight-start
         if (metrics != null)
@@ -96,8 +101,11 @@ internal sealed partial class PvsSystem
         // ReSharper disable once ConditionIsAlwaysTrueOrFalseAccordingToNullableAPIContract
         if (data.Session.Channel is not DummyChannel)
         {
-            data.StateStream = RobustMemoryManager.GetMemoryStream();
-            _serializer.SerializeDirect(data.StateStream, state);
+            // NetSerializer makes many small writes. Keep one contiguous buffer
+            // per session. The previous send job completes before serialization.
+            var stream = data.StateStream ??= new MemoryStream();
+            stream.SetLength(0);
+            _serializer.SerializeDirect(stream, state);
 
             // Starlight-start
             if (metrics != null)

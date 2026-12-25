@@ -71,6 +71,10 @@ namespace Robust.Shared.GameObjects
         [ViewVariables]
         internal readonly Dictionary<ushort, IComponent> NetComponents = new();
 
+        // PVS may restrict a delta to transform and physics only after the receiver
+        // has acknowledged all other changes, including component additions.
+        internal GameTick LastNonMotionChange;
+
         /// <summary>
         /// Network identifier for this entity.
         /// </summary>

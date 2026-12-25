@@ -760,6 +760,7 @@ namespace Robust.Server
                 _modLoader.BroadcastUpdate(ModUpdateLevel.PostEngine, frameEventArgs);
             }
 
+            using (_prof.Group("Game state update"))
             using (TickUsage.WithLabels("GameState").NewTimer())
             {
                 _stateManager.SendGameStateUpdate();
